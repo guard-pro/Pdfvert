@@ -40,6 +40,8 @@ jobs:
           $bw.Close(); $fs.Close(); $g.Dispose(); $bmp.Dispose()
 
       - name: Build Release EXE
+        env:
+          RUSTFLAGS: "-C target-feature=+crt-static"
         run: cargo build --release
 
       - name: Stage Artifact
