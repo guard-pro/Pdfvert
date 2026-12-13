@@ -71,19 +71,13 @@ fn build_penguin_icon(dark_mode: bool) -> egui::IconData {
             let fx = x as f32 + 0.5;
             let fy = y as f32 + 0.5;
 
-            // Head
             let in_head = ((fx - 16.0) / 6.2).powi(2) + ((fy - 8.5) / 5.5).powi(2) <= 1.0;
-            // Body
             let in_body = ((fx - 16.0) / 8.8).powi(2) + ((fy - 19.5) / 9.5).powi(2) <= 1.0;
-            // Inner belly cutout for penguin silhouette
             let in_belly = ((fx - 16.0) / 5.2).powi(2) + ((fy - 20.5) / 6.6).powi(2) <= 1.0;
-            // Left & right flippers
             let in_lwing = ((fx - 7.5) / 2.4).powi(2) + ((fy - 19.0) / 5.8).powi(2) <= 1.0;
             let in_rwing = ((fx - 24.5) / 2.4).powi(2) + ((fy - 19.0) / 5.8).powi(2) <= 1.0;
-            // Feet
             let in_lfoot = ((fx - 12.2) / 3.2).powi(2) + ((fy - 29.0) / 1.8).powi(2) <= 1.0;
             let in_rfoot = ((fx - 19.8) / 3.2).powi(2) + ((fy - 29.0) / 1.8).powi(2) <= 1.0;
-            // Eyes cutout
             let in_leye = ((fx - 13.8) / 1.1).powi(2) + ((fy - 7.8) / 1.1).powi(2) <= 1.0;
             let in_reye = ((fx - 18.2) / 1.1).powi(2) + ((fy - 7.8) / 1.1).powi(2) <= 1.0;
 
@@ -836,7 +830,9 @@ fn draw_slim_green_progress(ui: &mut egui::Ui, progress: f32) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = gap;
         let (bar_rect, _) = ui.allocate_exact_size(Vec2::new(bar_w, h), Sense::hover());
+        let (pct_rect, _) = ui.allocate_exact_size(Vec2::new(pct_w, h), Sense::hover());
         let painter = ui.painter();
+
         painter.rect(bar_rect, Rounding::same(2.0), CARD, Stroke::new(1.0, LINE));
         let fill_w = ((bar_rect.width() - 2.0) * progress.clamp(0.0, 1.0)).max(0.0);
         if fill_w > 0.5 {
@@ -847,7 +843,6 @@ fn draw_slim_green_progress(ui: &mut egui::Ui, progress: f32) {
             painter.rect_filled(fill_rect, Rounding::same(1.0), GREEN);
         }
 
-        let (pct_rect, _) = ui.allocate_exact_size(Vec2::new(pct_w, h), Sense::hover());
         let pct_str = format!("{}%", (progress.clamp(0.0, 1.0) * 100.0).round() as i32);
         painter.text(
             Pos2::new(pct_rect.right(), pct_rect.center().y),
@@ -1547,18 +1542,44 @@ impl eframe::App for PdfVertApp {
                                 .fill(CARD)
                                 .stroke(Stroke::new(1.0, LINE))
                                 .show(ui, |ui| {
-                                    // Header row
-                                    Frame::none().fill(MENU_BG).inner_margin(Margin::symmetric(6.0, 4.0)).show(ui, |ui| {
-                                        ui.horizontal(|ui| {
-                                            ui.add_sized([44.0, 18.0], egui::Label::new(bold_text("No.", 11.5)));
-                                            ui.add_sized([100.0, 18.0], egui::Label::new(bold_text("Source", 11.5)));
-                                            ui.add_sized([110.0, 18.0], egui::Label::new(bold_text("Destination", 11.5)));
-                                            ui.add_sized([76.0, 18.0], egui::Label::new(bold_text("Protocol", 11.5)));
-                                            ui.add_sized([58.0, 18.0], egui::Label::new(bold_text("Length", 11.5)));
-                                            ui.add_sized([150.0, 18.0], egui::Label::new(bold_text("SHA-256 Prefix", 11.5)));
-                                            ui.label(bold_text("PDF Code / Hash Info", 11.5));
+                                    Frame::none()
+                                        .fill(MENU_BG)
+                                        .inner_margin(Margin::symmetric(6.0, 4.0))
+                                        .show(ui, |ui| {
+                                            ui.horizontal(|ui| {
+                                                ui.add_sized(
+                                                    [44.0, 18.0],
+                                                    egui::Label::new(bold_text("No.", 11.5)),
+                                                );
+                                                ui.add_sized(
+                                                    [100.0, 18.0],
+                                                    egui::Label::new(bold_text("Source", 11.5)),
+                                                );
+                                                ui.add_sized(
+                                                    [110.0, 18.0],
+                                                    egui::Label::new(bold_text(
+                                                        "Destination",
+                                                        11.5,
+                                                    )),
+                                                );
+                                                ui.add_sized(
+                                                    [76.0, 18.0],
+                                                    egui::Label::new(bold_text("Protocol", 11.5)),
+                                                );
+                                                ui.add_sized(
+                                                    [58.0, 18.0],
+                                                    egui::Label::new(bold_text("Length", 11.5)),
+                                                );
+                                                ui.add_sized(
+                                                    [150.0, 18.0],
+                                                    egui::Label::new(bold_text(
+                                                        "SHA-256 Prefix",
+                                                        11.5,
+                                                    )),
+                                                );
+                                                ui.label(bold_text("PDF Code / Hash Info", 11.5));
+                                            });
                                         });
-                                    });
 
                                     egui::ScrollArea::vertical()
                                         .id_salt("pkt_table_scroll")
@@ -1567,7 +1588,8 @@ impl eframe::App for PdfVertApp {
                                         .show(ui, |ui| {
                                             for idx in filtered {
                                                 let f = &self.analyzer.frames[idx];
-                                                let selected = self.analyzer.selected_idx == Some(idx);
+                                                let selected =
+                                                    self.analyzer.selected_idx == Some(idx);
                                                 let bg = if selected {
                                                     Color32::from_rgb(219, 234, 254)
                                                 } else {
@@ -1579,12 +1601,44 @@ impl eframe::App for PdfVertApp {
                                                     .inner_margin(Margin::symmetric(6.0, 3.0))
                                                     .show(ui, |ui| {
                                                         ui.horizontal(|ui| {
-                                                            ui.add_sized([44.0, 18.0], egui::Label::new(reg_font_text(f.no.to_string())));
-                                                            ui.add_sized([100.0, 18.0], egui::Label::new(reg_font_text(f.source.clone())));
-                                                            ui.add_sized([110.0, 18.0], egui::Label::new(reg_font_text(f.destination.clone())));
-                                                            ui.add_sized([76.0, 18.0], egui::Label::new(bold_text(&f.protocol, 11.5)));
-                                                            ui.add_sized([58.0, 18.0], egui::Label::new(reg_font_text(f.length.to_string())));
-                                                            ui.add_sized([150.0, 18.0], egui::Label::new(RichText::new(&f.sha256_prefix).font(mono_font(11.0))));
+                                                            ui.add_sized(
+                                                                [44.0, 18.0],
+                                                                egui::Label::new(reg_font_text(
+                                                                    f.no.to_string(),
+                                                                )),
+                                                            );
+                                                            ui.add_sized(
+                                                                [100.0, 18.0],
+                                                                egui::Label::new(reg_font_text(
+                                                                    f.source.clone(),
+                                                                )),
+                                                            );
+                                                            ui.add_sized(
+                                                                [110.0, 18.0],
+                                                                egui::Label::new(reg_font_text(
+                                                                    f.destination.clone(),
+                                                                )),
+                                                            );
+                                                            ui.add_sized(
+                                                                [76.0, 18.0],
+                                                                egui::Label::new(bold_text(
+                                                                    &f.protocol,
+                                                                    11.5,
+                                                                )),
+                                                            );
+                                                            ui.add_sized(
+                                                                [58.0, 18.0],
+                                                                egui::Label::new(reg_font_text(
+                                                                    f.length.to_string(),
+                                                                )),
+                                                            );
+                                                            ui.add_sized(
+                                                                [150.0, 18.0],
+                                                                egui::Label::new(
+                                                                    RichText::new(&f.sha256_prefix)
+                                                                        .font(mono_font(11.0)),
+                                                                ),
+                                                            );
                                                             ui.label(reg_font_text(f.info.clone()));
                                                         });
                                                     })
@@ -1617,26 +1671,62 @@ impl eframe::App for PdfVertApp {
                                                 .and_then(|i| self.analyzer.frames.get(i))
                                             {
                                                 egui::CollapsingHeader::new(bold_text(
-                                                    format!("Frame {}: {} bytes ({})", f.no, f.length, f.protocol),
+                                                    format!(
+                                                        "Frame {}: {} bytes ({})",
+                                                        f.no, f.length, f.protocol
+                                                    ),
                                                     12.0,
                                                 ))
                                                 .default_open(true)
                                                 .show(ui, |ui| {
                                                     ui.label(format!("Source: {}", f.source));
-                                                    ui.label(format!("Destination: {}", f.destination));
+                                                    ui.label(format!(
+                                                        "Destination: {}",
+                                                        f.destination
+                                                    ));
                                                     ui.label("Lead Signature: 00 1F B7");
                                                 });
 
-                                                egui::CollapsingHeader::new(bold_text("Cryptographic Hashes", 12.0))
-                                                    .default_open(true)
-                                                    .show(ui, |ui| {
-                                                        ui.label(RichText::new(format!("SHA-256: {}", f.sha256_full)).font(mono_font(11.5)));
-                                                        ui.label(RichText::new(format!("SHA-1:   {}", f.sha1_full)).font(mono_font(11.5)));
-                                                        ui.label(RichText::new(format!("MD5:     {}", f.md5_full)).font(mono_font(11.5)));
-                                                        ui.label(RichText::new(format!("CRC-32:  {}", f.crc32)).font(mono_font(11.5)));
-                                                    });
+                                                egui::CollapsingHeader::new(bold_text(
+                                                    "Cryptographic Hashes",
+                                                    12.0,
+                                                ))
+                                                .default_open(true)
+                                                .show(ui, |ui| {
+                                                    ui.label(
+                                                        RichText::new(format!(
+                                                            "SHA-256: {}",
+                                                            f.sha256_full
+                                                        ))
+                                                        .font(mono_font(11.5)),
+                                                    );
+                                                    ui.label(
+                                                        RichText::new(format!(
+                                                            "SHA-1:   {}",
+                                                            f.sha1_full
+                                                        ))
+                                                        .font(mono_font(11.5)),
+                                                    );
+                                                    ui.label(
+                                                        RichText::new(format!(
+                                                            "MD5:     {}",
+                                                            f.md5_full
+                                                        ))
+                                                        .font(mono_font(11.5)),
+                                                    );
+                                                    ui.label(
+                                                        RichText::new(format!(
+                                                            "CRC-32:  {}",
+                                                            f.crc32
+                                                        ))
+                                                        .font(mono_font(11.5)),
+                                                    );
+                                                });
                                             } else {
-                                                ui.label(RichText::new("Select a frame to inspect.").color(SUB_INK));
+                                                ui.label(
+                                                    RichText::new("Select a frame to inspect.")
+                                                        .color(SUB_INK),
+                                                );
                                             }
                                         });
                                 });
@@ -1649,18 +1739,25 @@ impl eframe::App for PdfVertApp {
                                 .stroke(Stroke::new(1.0, LINE))
                                 .inner_margin(Margin::same(8.0))
                                 .show(ui, |ui| {
-                                    egui::ScrollArea::vertical()
-                                        .id_salt("hex_scroll")
-                                        .show(ui, |ui| {
+                                    egui::ScrollArea::vertical().id_salt("hex_scroll").show(
+                                        ui,
+                                        |ui| {
                                             ui.set_width(ui.available_width());
                                             let dump = self
                                                 .analyzer
                                                 .selected_idx
                                                 .and_then(|i| self.analyzer.frames.get(i))
                                                 .map(|f| format_hex_dump(&f.payload))
-                                                .unwrap_or_else(|| "No frame selected.".to_string());
-                                            ui.label(RichText::new(dump).font(mono_font(11.5)).color(INK));
-                                        });
+                                                .unwrap_or_else(|| {
+                                                    "No frame selected.".to_string()
+                                                });
+                                            ui.label(
+                                                RichText::new(dump)
+                                                    .font(mono_font(11.5))
+                                                    .color(INK),
+                                            );
+                                        },
+                                    );
                                 });
                         });
                 },
