@@ -495,14 +495,13 @@ internal sealed class MainForm : Form
 
     private readonly Panel centerCard = Program.CardPanel(new Padding(14));
     private readonly UnicodePdfView idleView = new();
-    private readonly TableLayoutPanel completedView = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Visible = false };
+    private readonly TableLayoutPanel completedView = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Visible = false };
     private readonly Label detailsLabel = new()
     {
-        AutoSize = false,
-        Dock = DockStyle.Fill,
+        AutoSize = true,
+        MaximumSize = new Size(256, 0),
         Font = new Font("Segoe UI", 8.8F),
         ForeColor = Theme.Ink,
-        AutoEllipsis = true,
         Padding = new Padding(4, 2, 0, 2)
     };
 
@@ -568,16 +567,20 @@ internal sealed class MainForm : Form
         };
         root.Controls.Add(titleBlock, 0, 0);
 
-        // Input Card
-        var inputCard = Program.CardPanel(new Padding(12));
+        // Input Card (tight fit, zero trailing gap, exact 30px rows)
+        var inputCard = Program.CardPanel(new Padding(12, 10, 12, 12));
         inputCard.Margin = new Padding(0, 0, 0, 10);
-        inputCard.Height = 204;
+        inputCard.AutoSize = true;
+        inputCard.AutoSizeMode = AutoSizeMode.GrowAndShrink;
 
         var formGrid = new TableLayoutPanel
         {
-            Dock = DockStyle.Fill,
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             ColumnCount = 1,
-            RowCount = 7
+            RowCount = 6,
+            Margin = new Padding(0)
         };
         formGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         formGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
@@ -585,7 +588,6 @@ internal sealed class MainForm : Form
         formGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
         formGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         formGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
-        formGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         var nameLbl = Program.BoldHeading("Name");
         nameLbl.Margin = new Padding(0, 0, 0, 3);
@@ -594,7 +596,7 @@ internal sealed class MainForm : Form
         formGrid.Controls.Add(nameEntry, 0, 1);
 
         var fileLbl = Program.BoldHeading("PDF File");
-        fileLbl.Margin = new Padding(0, 8, 0, 3);
+        fileLbl.Margin = new Padding(0, 7, 0, 3);
         formGrid.Controls.Add(fileLbl, 0, 2);
 
         fileEntry.Margin = new Padding(0, 0, 6, 0);
@@ -609,7 +611,7 @@ internal sealed class MainForm : Form
         formGrid.Controls.Add(fileRow, 0, 3);
 
         var modLbl = Program.BoldHeading("Module");
-        modLbl.Margin = new Padding(0, 8, 0, 3);
+        modLbl.Margin = new Padding(0, 7, 0, 3);
         formGrid.Controls.Add(modLbl, 0, 4);
 
         moduleSelectBtn.Dock = DockStyle.Fill;
@@ -644,34 +646,38 @@ internal sealed class MainForm : Form
         statusSlot.Controls.Add(progressRow);
         root.Controls.Add(statusSlot, 0, 2);
 
-        // Center Card: Big Unicode PDF before completion; PDF icon on left + full details on right + Hash below
+        // Center Card: Big Unicode PDF before completion; PDF icon on left + full details on right + Hash cleanly below
+        completedView.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        completedView.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        completedView.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
+        completedView.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         completedView.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        completedView.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        completedView.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
-        completedView.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
         var infoRow = new TableLayoutPanel
         {
-            Dock = DockStyle.Fill,
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             ColumnCount = 2,
             RowCount = 1,
-            Margin = new Padding(0, 0, 0, 6)
+            Margin = new Padding(0)
         };
-        infoRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 102));
+        infoRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 100));
         infoRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
-        var resultPdfIcon = new UnicodePdfView { GlyphSize = 72F, ShowCaption = false };
+        var resultPdfIcon = new UnicodePdfView { GlyphSize = 72F, ShowCaption = false, Dock = DockStyle.Fill, MinimumSize = new Size(92, 120) };
         infoRow.Controls.Add(resultPdfIcon, 0, 0);
         infoRow.Controls.Add(detailsLabel, 1, 0);
 
         completedView.Controls.Add(infoRow, 0, 0);
 
         var hashTitle = Program.BoldHeading("25-Digit Hash");
-        hashTitle.Margin = new Padding(0, 6, 0, 4);
+        hashTitle.Margin = new Padding(0, 12, 0, 4);
+        hashEntry.Margin = new Padding(0);
         completedView.Controls.Add(hashTitle, 0, 1);
         completedView.Controls.Add(hashEntry, 0, 2);
 
-        var footerStack = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, AutoSize = true };
+        var footerStack = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 1, RowCount = 2, AutoSize = true, Margin = new Padding(0) };
         var hashWarning = new Label
         {
             Text = "Save the Hash, you may can't save it later",
