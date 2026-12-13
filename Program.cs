@@ -571,55 +571,57 @@ internal sealed class MainForm : Form
         // Input Card
         var inputCard = Program.CardPanel(new Padding(12));
         inputCard.Margin = new Padding(0, 0, 0, 10);
-        inputCard.Height = 218;
+        inputCard.Height = 204;
 
         var formGrid = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
-            RowCount = 6
+            RowCount = 7
         };
         formGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        formGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
+        formGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
         formGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        formGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
+        formGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
         formGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        formGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
+        formGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
+        formGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         var nameLbl = Program.BoldHeading("Name");
         nameLbl.Margin = new Padding(0, 0, 0, 3);
+        nameEntry.Margin = new Padding(0);
         formGrid.Controls.Add(nameLbl, 0, 0);
         formGrid.Controls.Add(nameEntry, 0, 1);
 
         var fileLbl = Program.BoldHeading("PDF File");
-        fileLbl.Margin = new Padding(0, 7, 0, 3);
+        fileLbl.Margin = new Padding(0, 8, 0, 3);
         formGrid.Controls.Add(fileLbl, 0, 2);
 
-        fileEntry.Margin = new Padding(0, 2, 6, 2);
+        fileEntry.Margin = new Padding(0, 0, 6, 0);
         uploadBtn.Dock = DockStyle.Fill;
-        uploadBtn.Margin = new Padding(0, 2, 0, 2);
+        uploadBtn.Margin = new Padding(0);
         var fileRow = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = new Padding(0) };
-        fileRow.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        fileRow.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
         fileRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        fileRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 110));
+        fileRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 104));
         fileRow.Controls.Add(fileEntry, 0, 0);
         fileRow.Controls.Add(uploadBtn, 1, 0);
         formGrid.Controls.Add(fileRow, 0, 3);
 
         var modLbl = Program.BoldHeading("Module");
-        modLbl.Margin = new Padding(0, 7, 0, 3);
+        modLbl.Margin = new Padding(0, 8, 0, 3);
         formGrid.Controls.Add(modLbl, 0, 4);
 
         moduleSelectBtn.Dock = DockStyle.Fill;
-        moduleSelectBtn.Margin = new Padding(0, 2, 6, 2);
+        moduleSelectBtn.Margin = new Padding(0, 0, 6, 0);
         startBtn.Dock = DockStyle.Fill;
-        startBtn.Margin = new Padding(0, 2, 6, 2);
+        startBtn.Margin = new Padding(0, 0, 6, 0);
         cancelBtn.Dock = DockStyle.Fill;
-        cancelBtn.Margin = new Padding(0, 2, 0, 2);
+        cancelBtn.Margin = new Padding(0);
         cancelBtn.Enabled = false;
 
         var ctrlRow = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1, Margin = new Padding(0) };
-        ctrlRow.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        ctrlRow.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
         ctrlRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         ctrlRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 86));
         ctrlRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 80));
