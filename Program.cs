@@ -241,7 +241,7 @@ internal sealed class ChevronOutlineButton : Button
 internal sealed class SlimGreenProgress : Control
 {
     private int _value;
-    public int Maximum { get; set; } = 180;
+    public int Maximum { get; set; } = 20;
 
     public int Value
     {
@@ -256,7 +256,7 @@ internal sealed class SlimGreenProgress : Control
     public SlimGreenProgress()
     {
         DoubleBuffered = true;
-        Height = 14;
+        Height = 20;
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -296,7 +296,6 @@ internal sealed class UnicodePdfView : Control
         base.OnPaint(e);
         e.Graphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
 
-        int cx = Width / 2;
         int cy = ShowCaption ? Height / 2 - 14 : Height / 2;
 
         using var docFont = new Font("Segoe UI Emoji", GlyphSize, FontStyle.Regular, GraphicsUnit.Pixel);
@@ -327,7 +326,7 @@ internal sealed class CompletedBadge : Control
     public CompletedBadge()
     {
         DoubleBuffered = true;
-        Height = 36;
+        Height = 26;
         Dock = DockStyle.Fill;
         BackColor = Theme.Canvas;
     }
@@ -337,14 +336,14 @@ internal sealed class CompletedBadge : Control
         base.OnPaint(e);
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
 
-        int d = 26;
+        int d = 18;
         int x = 2;
         int y = (Height - d) / 2;
 
         using var circleBrush = new SolidBrush(Theme.Green);
         e.Graphics.FillEllipse(circleBrush, x, y, d, d);
 
-        using var tickPen = new Pen(Color.White, 2.5F)
+        using var tickPen = new Pen(Color.White, 2F)
         {
             StartCap = LineCap.Round,
             EndCap = LineCap.Round,
@@ -352,14 +351,15 @@ internal sealed class CompletedBadge : Control
         };
         e.Graphics.DrawLines(tickPen,
         [
-            new PointF(x + 6.5F, y + 13.5F),
-            new PointF(x + 11.5F, y + 18.5F),
-            new PointF(x + 19.5F, y + 8.5F)
+            new PointF(x + 4.5F, y + 9.2F),
+            new PointF(x + 8F, y + 12.6F),
+            new PointF(x + 13.5F, y + 6F)
         ]);
 
-        using var textFont = new Font("Segoe UI", 11F, FontStyle.Bold);
+        using var textFont = new Font("Segoe UI", 9F, FontStyle.Bold);
         using var textBrush = new SolidBrush(Theme.Ink);
-        e.Graphics.DrawString("Completed", textFont, textBrush, x + d + 8, y + 3);
+        using var sf = new StringFormat { LineAlignment = StringAlignment.Center };
+        e.Graphics.DrawString("Completed", textFont, textBrush, new RectangleF(x + d + 6, 0, Width - (x + d + 8), Height), sf);
     }
 }
 
@@ -464,7 +464,7 @@ internal sealed class CustomModuleForm : Form
 
 internal sealed class MainForm : Form
 {
-    private const int DurationSeconds = 180;
+    private const int DurationSeconds = 20;
 
     private readonly TextBox nameBox;
     private readonly TextBox filePathBox;
@@ -478,16 +478,33 @@ internal sealed class MainForm : Form
     private readonly Dictionary<string, string> customModules = new(StringComparer.OrdinalIgnoreCase);
     private string selectedModule = "Hertex";
 
-    private readonly Panel statusSlot = new() { Dock = DockStyle.Fill, Height = 36, Visible = false, Margin = new Padding(0, 0, 0, 8) };
-    private readonly TableLayoutPanel progressRow = new() { Dock = DockStyle.Fill, ColumnCount = 2, Visible = false };
+    private readonly Panel statusSlot = new() { Dock = DockStyle.Fill, Height = 26, Visible = false, Margin = new Padding(0, 0, 0, 8) };
+    private readonly TableLayoutPanel progressRow = new() { Dock = DockStyle.Fill, ColumnCount = 2, Visible = false, Margin = new Padding(0) };
     private readonly SlimGreenProgress progressBar = new() { Dock = DockStyle.Fill, Maximum = DurationSeconds };
-    private readonly Label percentLabel = new() { Text = "0%", Font = Theme.LabelBoldFont, ForeColor = Theme.SubInk, AutoSize = true };
+    private readonly Label percentLabel = new()
+    {
+        Text = "0%",
+        Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
+        ForeColor = Theme.Ink,
+        AutoSize = false,
+        Dock = DockStyle.Fill,
+        TextAlign = ContentAlignment.MiddleRight,
+        Margin = new Padding(0)
+    };
     private readonly CompletedBadge completedBadge = new() { Visible = false };
 
     private readonly Panel centerCard = Program.CardPanel(new Padding(14));
     private readonly UnicodePdfView idleView = new();
     private readonly TableLayoutPanel completedView = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Visible = false };
-    private readonly Label detailsLabel = new() { AutoSize = false, Dock = DockStyle.Fill, Font = new Font("Segoe UI", 8.8F), ForeColor = Theme.Ink };
+    private readonly Label detailsLabel = new()
+    {
+        AutoSize = false,
+        Dock = DockStyle.Fill,
+        Font = new Font("Segoe UI", 8.8F),
+        ForeColor = Theme.Ink,
+        AutoEllipsis = true,
+        Padding = new Padding(4, 2, 0, 2)
+    };
 
     private readonly Button copyHashBtn = Program.OutlineButton("Copy Hash", 104);
     private readonly Button savePdfBtn = Program.OutlineButton("Save PDF", 104);
@@ -507,7 +524,7 @@ internal sealed class MainForm : Form
     {
         Text = Program.AppHeading;
         Icon = Program.CreateAdaptiveLinuxIcon();
-        Size = new Size(440, 675);
+        Size = new Size(440, 720);
         MinimumSize = Size;
         MaximumSize = Size;
         FormBorderStyle = FormBorderStyle.FixedSingle;
@@ -547,14 +564,14 @@ internal sealed class MainForm : Form
             AutoSize = true,
             Font = Theme.HeadingFont,
             ForeColor = Theme.Ink,
-            Margin = new Padding(2, 2, 0, 10)
+            Margin = new Padding(2, 2, 0, 8)
         };
         root.Controls.Add(titleBlock, 0, 0);
 
         // Input Card
         var inputCard = Program.CardPanel(new Padding(12));
         inputCard.Margin = new Padding(0, 0, 0, 10);
-        inputCard.Height = 198;
+        inputCard.Height = 190;
 
         var formGrid = new TableLayoutPanel
         {
@@ -567,15 +584,15 @@ internal sealed class MainForm : Form
         formGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         formGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
         formGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        formGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
+        formGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
 
         var nameLbl = Program.BoldHeading("Name");
-        nameLbl.Margin = new Padding(0, 0, 0, 4);
+        nameLbl.Margin = new Padding(0, 0, 0, 3);
         formGrid.Controls.Add(nameLbl, 0, 0);
         formGrid.Controls.Add(nameEntry, 0, 1);
 
         var fileLbl = Program.BoldHeading("PDF File");
-        fileLbl.Margin = new Padding(0, 8, 0, 4);
+        fileLbl.Margin = new Padding(0, 7, 0, 3);
         formGrid.Controls.Add(fileLbl, 0, 2);
 
         uploadBtn.Dock = DockStyle.Fill;
@@ -587,7 +604,7 @@ internal sealed class MainForm : Form
         formGrid.Controls.Add(fileRow, 0, 3);
 
         var modLbl = Program.BoldHeading("Module");
-        modLbl.Margin = new Padding(0, 8, 0, 4);
+        modLbl.Margin = new Padding(0, 7, 0, 3);
         formGrid.Controls.Add(modLbl, 0, 4);
 
         moduleSelectBtn.Dock = DockStyle.Fill;
@@ -607,11 +624,10 @@ internal sealed class MainForm : Form
         inputCard.Controls.Add(formGrid);
         root.Controls.Add(inputCard, 0, 1);
 
-        // Status Slot: hidden before upload -> Progress Bar while running -> Green Tick + "Completed" when done
+        // Status Slot: hidden before upload -> Progress Bar while running -> Compact Green Tick + "Completed" when done
         progressRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        progressRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 42));
-        progressBar.Margin = new Padding(0, 10, 6, 0);
-        percentLabel.Margin = new Padding(0, 8, 0, 0);
+        progressRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 48));
+        progressBar.Margin = new Padding(0, 3, 6, 3);
         progressRow.Controls.Add(progressBar, 0, 0);
         progressRow.Controls.Add(percentLabel, 1, 0);
 
@@ -619,10 +635,10 @@ internal sealed class MainForm : Form
         statusSlot.Controls.Add(progressRow);
         root.Controls.Add(statusSlot, 0, 2);
 
-        // Center Card: Big Unicode PDF before completion; PDF icon on left + details on right + Hash after
+        // Center Card: Big Unicode PDF before completion; PDF icon on left + full details on right + Hash below
         completedView.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         completedView.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        completedView.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+        completedView.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
         completedView.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
         var infoRow = new TableLayoutPanel
@@ -630,7 +646,7 @@ internal sealed class MainForm : Form
             Dock = DockStyle.Fill,
             ColumnCount = 2,
             RowCount = 1,
-            Margin = new Padding(0)
+            Margin = new Padding(0, 0, 0, 6)
         };
         infoRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 102));
         infoRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -642,7 +658,7 @@ internal sealed class MainForm : Form
         completedView.Controls.Add(infoRow, 0, 0);
 
         var hashTitle = Program.BoldHeading("25-Digit Hash");
-        hashTitle.Margin = new Padding(0, 8, 0, 4);
+        hashTitle.Margin = new Padding(0, 6, 0, 4);
         completedView.Controls.Add(hashTitle, 0, 1);
         completedView.Controls.Add(hashEntry, 0, 2);
 
@@ -653,7 +669,7 @@ internal sealed class MainForm : Form
             ForeColor = Theme.SubInk,
             Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
             AutoSize = true,
-            Margin = new Padding(0, 4, 0, 8)
+            Margin = new Padding(0, 5, 0, 8)
         };
         var hashButtons = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, Margin = new Padding(0) };
         hashButtons.Controls.Add(copyHashBtn);
@@ -958,7 +974,6 @@ internal sealed class MainForm : Form
 
         hashBox.Text = currentHash25;
 
-        // Hide progress bar and show green tick + "Completed" in its exact place
         progressRow.Visible = false;
         completedBadge.Visible = true;
         statusSlot.Visible = true;
