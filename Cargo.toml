@@ -1,0 +1,17 @@
+[package]
+name = "pdf_vert"
+version = "8.2.1"
+edition = "2021"
+
+[dependencies]
+eframe = "0.29"
+rfd = "0.15"
+sha2 = "0.10"
+sha1 = "0.10"
+md-5 = "0.10"
+crc32fast = "1.4"
+arboard = "3.4"
+winreg = "0.52"
+
+[build-dependencies]
+winres = "0.1"
