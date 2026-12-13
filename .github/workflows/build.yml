@@ -1,8 +1,7 @@
-name: Build Windows App
+name: Build PdfVert (Rust)
 
 on:
   push:
-    branches: [ main ]
   workflow_dispatch:
 
 jobs:
@@ -11,31 +10,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup .NET 8
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '8.0.x'
+      - uses: dtolnay/rust-toolchain@stable
 
-      - name: Generate Black/White Linux ICO
+      - name: Generate monochrome Linux icon (app.ico)
         shell: pwsh
         run: |
           Add-Type -AssemblyName System.Drawing
-          $bmp = New-Object System.Drawing.Bitmap(64, 64, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+          $bmp = New-Object System.Drawing.Bitmap(64, 64)
           $g = [System.Drawing.Graphics]::FromImage($bmp)
-          $g.Clear([System.Drawing.Color]::Transparent)
+          $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
           $g.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::AntiAliasGridFit
-          $font = New-Object System.Drawing.Font("Segoe UI Emoji", 46, [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Pixel)
+          $g.Clear([System.Drawing.Color]::Transparent)
+          $font = New-Object System.Drawing.Font("Segoe UI Symbol", 42, [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Pixel)
+          $brush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 0, 0, 0))
           $sf = New-Object System.Drawing.StringFormat
           $sf.Alignment = [System.Drawing.StringAlignment]::Center
           $sf.LineAlignment = [System.Drawing.StringAlignment]::Center
-          $g.DrawString([char]::ConvertFromUtf32(0x1F427), $font, [System.Drawing.Brushes]::Black, (New-Object System.Drawing.RectangleF(0, 0, 64, 64)), $sf)
-          for ($y = 0; $y -lt $bmp.Height; $y++) {
-            for ($x = 0; $x -lt $bmp.Width; $x++) {
-              $c = $bmp.GetPixel($x, $y)
-              if ($c.A -eq 0) { continue }
-              $bmp.SetPixel($x, $y, [System.Drawing.Color]::FromArgb($c.A, 0, 0, 0))
-            }
-          }
+          $g.DrawString([char]::ConvertFromUtf32(0x1F427), $font, $brush, (New-Object System.Drawing.RectangleF(0, 0, 64, 64)), $sf)
           $ms = New-Object System.IO.MemoryStream
           $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
           $png = $ms.ToArray()
@@ -46,18 +37,18 @@ jobs:
           $bw.Write([UInt16]1); $bw.Write([UInt16]32)
           $bw.Write([UInt32]$png.Length); $bw.Write([UInt32]22)
           $bw.Write($png)
-          $bw.Close(); $fs.Close(); $ms.Close(); $g.Dispose(); $bmp.Dispose()
+          $bw.Close(); $fs.Close(); $g.Dispose(); $bmp.Dispose()
 
-      - name: Publish single-file EXE
-        run: >
-          dotnet publish PdfVert.csproj
-          -c Release
-          -r win-x64
-          --self-contained true
-          -p:PublishSingleFile=true
-          -o publish
+      - name: Build Release EXE
+        run: cargo build --release
 
-      - name: Upload EXE artifact
+      - name: Stage Artifact
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path publish | Out-Null
+          Copy-Item target\release\pdf_vert.exe publish\PdfVert.exe
+
+      - name: Upload PdfVert.exe
         uses: actions/upload-artifact@v4
         with:
           name: PdfVert-Windows-x64
