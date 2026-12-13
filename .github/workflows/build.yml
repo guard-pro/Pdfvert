@@ -1,4 +1,4 @@
-name: Build PdfVert (Rust)
+name: Build PdfVert (C#)
 
 on:
   push:
@@ -10,7 +10,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
 
       - name: Generate monochrome Linux icon (app.ico)
         shell: pwsh
@@ -39,16 +42,8 @@ jobs:
           $bw.Write($png)
           $bw.Close(); $fs.Close(); $g.Dispose(); $bmp.Dispose()
 
-      - name: Build Release EXE
-        env:
-          RUSTFLAGS: "-C target-feature=+crt-static"
-        run: cargo build --release
-
-      - name: Stage Artifact
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path publish | Out-Null
-          Copy-Item target\release\pdf_vert.exe publish\PdfVert.exe
+      - name: Publish Single-File EXE
+        run: dotnet publish PdfVert.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
 
       - name: Upload PdfVert.exe
         uses: actions/upload-artifact@v4
