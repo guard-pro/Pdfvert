@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -10,6 +11,17 @@ using System.Text;
 using System.Windows.Forms;
 
 namespace PdfVert;
+
+internal static class Theme
+{
+    public static readonly Color Canvas = Color.FromArgb(245, 245, 245);
+    public static readonly Color Card = Color.White;
+    public static readonly Color Line = Color.FromArgb(224, 224, 224);
+    public static readonly Color Ink = Color.FromArgb(24, 24, 24);
+    public static readonly Color SubInk = Color.FromArgb(110, 110, 110);
+    public static readonly Color Hover = Color.FromArgb(236, 236, 236);
+    public static readonly Color Green = Color.FromArgb(22, 163, 74);
+}
 
 internal static class Program
 {
@@ -22,22 +34,34 @@ internal static class Program
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool DestroyIcon(IntPtr hIcon);
 
-    public static Icon AppIcon { get; } = CreatePenguinIcon();
+    public static Icon AppIcon { get; } = CreateGreenLinuxIcon();
 
-    private static Icon CreatePenguinIcon()
+    private static Icon CreateGreenLinuxIcon()
     {
-        using var bmp = new Bitmap(64, 64);
+        using var bmp = new Bitmap(64, 64, PixelFormat.Format32bppArgb);
         using (var g = Graphics.FromImage(bmp))
         {
             g.Clear(Color.Transparent);
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-            using var font = new Font("Segoe UI Emoji", 42F, FontStyle.Regular, GraphicsUnit.Pixel);
+            using var font = new Font("Segoe UI Emoji", 46F, FontStyle.Regular, GraphicsUnit.Pixel);
+            using var brush = new SolidBrush(Theme.Green);
             using var sf = new StringFormat
             {
                 Alignment = StringAlignment.Center,
                 LineAlignment = StringAlignment.Center
             };
-            g.DrawString("\U0001F427", font, Brushes.Black, new RectangleF(0, 0, 64, 64), sf);
+            g.DrawString("\U0001F427", font, brush, new RectangleF(0, 0, 64, 64), sf);
+        }
+
+        // Guarantee solid green Linux penguin tint regardless of Windows emoji font rendering
+        for (int y = 0; y < bmp.Height; y++)
+        {
+            for (int x = 0; x < bmp.Width; x++)
+            {
+                Color c = bmp.GetPixel(x, y);
+                if (c.A == 0) continue;
+                bmp.SetPixel(x, y, Color.FromArgb(c.A, Theme.Green.R, Theme.Green.G, Theme.Green.B));
+            }
         }
 
         IntPtr hIcon = bmp.GetHicon();
@@ -52,8 +76,39 @@ internal static class Program
         }
     }
 
-    public static Image SmallIcon(Icon icon) =>
-        new Bitmap(icon.ToBitmap(), new Size(16, 16));
+    public static Button FlatButton(string text, bool dark = false)
+    {
+        var btn = new Button
+        {
+            Text = text,
+            FlatStyle = FlatStyle.Flat,
+            Height = 32,
+            BackColor = dark ? Theme.Ink : Theme.Card,
+            ForeColor = dark ? Color.White : Theme.Ink,
+            Cursor = Cursors.Hand,
+            Font = new Font("Segoe UI", 9F, dark ? FontStyle.Bold : FontStyle.Regular)
+        };
+        btn.FlatAppearance.BorderSize = 1;
+        btn.FlatAppearance.BorderColor = dark ? Theme.Ink : Theme.Line;
+        btn.FlatAppearance.MouseOverBackColor = dark ? Color.FromArgb(48, 48, 48) : Theme.Hover;
+        return btn;
+    }
+
+    public static Panel CardPanel(Padding padding)
+    {
+        var panel = new Panel
+        {
+            BackColor = Theme.Card,
+            Padding = padding,
+            Dock = DockStyle.Fill
+        };
+        panel.Paint += (_, e) =>
+        {
+            using var pen = new Pen(Theme.Line);
+            e.Graphics.DrawRectangle(pen, 0, 0, panel.Width - 1, panel.Height - 1);
+        };
+        return panel;
+    }
 
     [STAThread]
     private static void Main()
@@ -63,7 +118,7 @@ internal static class Program
     }
 }
 
-internal sealed class GreenProgressBar : Control
+internal sealed class SlimGreenProgress : Control
 {
     private int _value;
     public int Maximum { get; set; } = 180;
@@ -78,47 +133,41 @@ internal sealed class GreenProgressBar : Control
         }
     }
 
-    public GreenProgressBar()
+    public SlimGreenProgress()
     {
         DoubleBuffered = true;
-        Height = 26;
+        Height = 16;
     }
 
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
         var rect = ClientRectangle;
-        using var bg = new SolidBrush(Color.FromArgb(236, 240, 236));
-        using var border = new Pen(Color.FromArgb(180, 195, 180));
+        using var bg = new SolidBrush(Theme.Card);
+        using var border = new Pen(Theme.Line);
         e.Graphics.FillRectangle(bg, rect);
 
         if (Maximum > 0 && _value > 0)
         {
             int fillWidth = (int)((rect.Width - 2) * (_value / (double)Maximum));
-            using var fill = new SolidBrush(Color.FromArgb(34, 168, 76));
+            using var fill = new SolidBrush(Theme.Green);
             e.Graphics.FillRectangle(fill, 1, 1, fillWidth, rect.Height - 2);
         }
 
         e.Graphics.DrawRectangle(border, 0, 0, rect.Width - 1, rect.Height - 1);
-
-        int pct = Maximum > 0 ? (int)Math.Round(_value * 100.0 / Maximum) : 0;
-        TextRenderer.DrawText(
-            e.Graphics,
-            $"{pct}%",
-            Font,
-            rect,
-            pct > 52 ? Color.White : Color.Black,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
     }
 }
 
 internal sealed class CustomModuleForm : Form
 {
-    private readonly TextBox nameBox = new() { Dock = DockStyle.Fill };
+    private readonly TextBox nameBox = new() { Dock = DockStyle.Fill, BorderStyle = BorderStyle.FixedSingle };
     private readonly RichTextBox codeBox = new()
     {
         Dock = DockStyle.Fill,
-        Font = new Font("Consolas", 10F),
+        Font = new Font("Consolas", 9.5F),
+        BorderStyle = BorderStyle.FixedSingle,
+        BackColor = Theme.Canvas,
+        ForeColor = Theme.Ink,
         AcceptsTab = true,
         WordWrap = false
     };
@@ -128,32 +177,35 @@ internal sealed class CustomModuleForm : Form
 
     public CustomModuleForm()
     {
-        Text = "Custom + — Add Module Code";
+        Text = "Custom +";
         Icon = Program.AppIcon;
-        Size = new Size(520, 440);
-        FormBorderStyle = FormBorderStyle.FixedDialog;
+        Size = new Size(440, 400);
+        MinimumSize = Size;
+        MaximumSize = Size;
+        FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         MinimizeBox = false;
         StartPosition = FormStartPosition.CenterParent;
-        Font = new Font("Segoe UI", 9.5F);
-        BackColor = Color.White;
+        Font = new Font("Segoe UI", 9F);
+        BackColor = Theme.Card;
+        ForeColor = Theme.Ink;
 
         var layout = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            Padding = new Padding(14),
+            Padding = new Padding(16),
             ColumnCount = 1,
             RowCount = 5
         };
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
-        layout.Controls.Add(new Label { Text = "Custom Module Name:", AutoSize = true, Margin = new Padding(0, 0, 0, 4) }, 0, 0);
+        layout.Controls.Add(new Label { Text = "Name", ForeColor = Theme.SubInk, AutoSize = true, Margin = new Padding(0, 0, 0, 4) }, 0, 0);
         layout.Controls.Add(nameBox, 0, 1);
-        layout.Controls.Add(new Label { Text = "Module Code (attached to PDF record):", AutoSize = true, Margin = new Padding(0, 8, 0, 4) }, 0, 2);
+        layout.Controls.Add(new Label { Text = "Code", ForeColor = Theme.SubInk, AutoSize = true, Margin = new Padding(0, 10, 0, 4) }, 0, 2);
         layout.Controls.Add(codeBox, 0, 3);
 
         var buttons = new FlowLayoutPanel
@@ -161,34 +213,26 @@ internal sealed class CustomModuleForm : Form
             Dock = DockStyle.Fill,
             FlowDirection = FlowDirection.RightToLeft,
             AutoSize = true,
-            Margin = new Padding(0, 10, 0, 0)
+            Margin = new Padding(0, 12, 0, 0)
         };
 
-        var saveBtn = new Button
-        {
-            Text = "Save & Add",
-            AutoSize = true,
-            Image = Program.SmallIcon(SystemIcons.Information),
-            TextImageRelation = TextImageRelation.ImageBeforeText
-        };
-        var cancelBtn = new Button
-        {
-            Text = "Cancel",
-            AutoSize = true,
-            DialogResult = DialogResult.Cancel
-        };
+        var saveBtn = Program.FlatButton("Save", dark: true);
+        saveBtn.Width = 86;
+        var cancelBtn = Program.FlatButton("Cancel");
+        cancelBtn.Width = 80;
+        cancelBtn.DialogResult = DialogResult.Cancel;
 
         saveBtn.Click += (_, _) =>
         {
             if (string.IsNullOrWhiteSpace(nameBox.Text))
             {
-                MessageBox.Show(this, "Enter a name for the custom module.", "Custom +", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(this, "Enter a name.", "Custom +", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 nameBox.Focus();
                 return;
             }
             if (string.IsNullOrWhiteSpace(codeBox.Text))
             {
-                MessageBox.Show(this, "Write code before saving.", "Custom +", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(this, "Enter code before saving.", "Custom +", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 codeBox.Focus();
                 return;
             }
@@ -211,98 +255,39 @@ internal sealed class MainForm : Form
 {
     private const int DurationSeconds = 180;
 
-    private readonly TextBox nameBox = new() { Dock = DockStyle.Fill };
-    private readonly TextBox filePathBox = new() { Dock = DockStyle.Fill, ReadOnly = true };
-    private readonly Button uploadBtn = new()
-    {
-        Text = "Upload PDF",
-        AutoSize = true,
-        Image = Program.SmallIcon(SystemIcons.Application),
-        TextImageRelation = TextImageRelation.ImageBeforeText
-    };
+    private readonly TextBox nameBox = new() { Dock = DockStyle.Fill, BorderStyle = BorderStyle.FixedSingle };
+    private readonly TextBox filePathBox = new() { Dock = DockStyle.Fill, ReadOnly = true, BorderStyle = BorderStyle.FixedSingle, BackColor = Theme.Canvas };
+    private readonly Button uploadBtn = Program.FlatButton("Upload PDF");
+    private readonly Button moduleSelectBtn = Program.FlatButton("Hertex  ▾");
+    private readonly Button startBtn = Program.FlatButton("Start", dark: true);
+    private readonly Button cancelBtn = Program.FlatButton("Cancel");
 
-    private readonly Button moduleSelectBtn = new()
-    {
-        Text = "Module: Hertex  ▼",
-        Dock = DockStyle.Fill,
-        Height = 32,
-        TextAlign = ContentAlignment.MiddleLeft,
-        Padding = new Padding(8, 0, 8, 0),
-        Image = Program.SmallIcon(SystemIcons.Shield),
-        TextImageRelation = TextImageRelation.ImageBeforeText
-    };
-
-    private readonly ContextMenuStrip moduleMenu = new();
+    private readonly ContextMenuStrip moduleMenu = new() { ShowImageMargin = false };
     private readonly Dictionary<string, string> customModules = new(StringComparer.OrdinalIgnoreCase);
     private string selectedModule = "Hertex";
 
-    private readonly Button startBtn = new()
-    {
-        Text = "Start",
-        Width = 86,
-        Height = 32,
-        Image = Program.SmallIcon(SystemIcons.WinLogo),
-        TextImageRelation = TextImageRelation.ImageBeforeText
-    };
-    private readonly Button cancelBtn = new()
-    {
-        Text = "Cancel",
-        Width = 76,
-        Height = 32,
-        Enabled = false
-    };
+    private readonly SlimGreenProgress progressBar = new() { Dock = DockStyle.Fill, Maximum = DurationSeconds };
+    private readonly Label percentLabel = new() { Text = "0%", ForeColor = Theme.SubInk, AutoSize = true, TextAlign = ContentAlignment.MiddleRight };
 
-    private readonly GreenProgressBar progressBar = new() { Dock = DockStyle.Fill, Maximum = DurationSeconds };
-    private readonly Label timerLabel = new() { Text = "00:00 / 03:00", AutoSize = true };
-
-    private readonly Panel resultPanel = new()
-    {
-        Dock = DockStyle.Fill,
-        BorderStyle = BorderStyle.FixedSingle,
-        BackColor = Color.FromArgb(249, 251, 250),
-        Visible = false,
-        Padding = new Padding(12)
-    };
-
-    private readonly PictureBox pdfIconBox = new()
-    {
-        Size = new Size(108, 136),
-        SizeMode = PictureBoxSizeMode.CenterImage
-    };
-
-    private readonly Label detailsLabel = new()
-    {
-        AutoSize = false,
-        Dock = DockStyle.Fill,
-        Font = new Font("Segoe UI", 8.8F)
-    };
+    private readonly Panel resultCard = Program.CardPanel(new Padding(12));
+    private readonly PictureBox pdfIconBox = new() { Size = new Size(92, 118), SizeMode = PictureBoxSizeMode.CenterImage };
+    private readonly Label detailsLabel = new() { AutoSize = false, Dock = DockStyle.Fill, Font = new Font("Segoe UI", 8.8F), ForeColor = Theme.Ink };
 
     private readonly TextBox hashBox = new()
     {
         ReadOnly = true,
         Dock = DockStyle.Fill,
         Font = new Font("Consolas", 9.5F, FontStyle.Bold),
-        BackColor = Color.White
+        BorderStyle = BorderStyle.FixedSingle,
+        BackColor = Theme.Canvas,
+        ForeColor = Theme.Ink
     };
 
-    private readonly Button copyHashBtn = new()
-    {
-        Text = "Copy Hash",
-        AutoSize = true,
-        Image = Program.SmallIcon(SystemIcons.Information),
-        TextImageRelation = TextImageRelation.ImageBeforeText
-    };
+    private readonly Button copyHashBtn = Program.FlatButton("Copy Hash", dark: true);
+    private readonly Button savePdfBtn = Program.FlatButton("Save PDF");
 
-    private readonly Button saveTaggedPdfBtn = new()
-    {
-        Text = "Save Output PDF",
-        AutoSize = true,
-        Image = Program.SmallIcon(SystemIcons.Application),
-        TextImageRelation = TextImageRelation.ImageBeforeText
-    };
-
-    private readonly StatusStrip statusStrip = new();
-    private readonly ToolStripStatusLabel statusLabel = new() { Text = "Ready — Select a PDF document" };
+    private readonly StatusStrip statusStrip = new() { BackColor = Theme.Card, SizingGrip = false };
+    private readonly ToolStripStatusLabel statusLabel = new() { Text = "Ready", ForeColor = Theme.SubInk };
 
     private readonly System.Windows.Forms.Timer processTimer = new() { Interval = 1000 };
     private int elapsedSeconds;
@@ -316,117 +301,143 @@ internal sealed class MainForm : Form
     {
         Text = Program.AppHeading;
         Icon = Program.AppIcon;
-        Size = new Size(500, 720);
+        Size = new Size(440, 660);
         MinimumSize = Size;
         MaximumSize = Size;
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         MinimizeBox = true;
         StartPosition = FormStartPosition.CenterScreen;
-        BackColor = Color.White;
-        Font = new Font("Segoe UI", 9.5F);
+        BackColor = Theme.Canvas;
+        ForeColor = Theme.Ink;
+        Font = new Font("Segoe UI", 9F);
 
         var menu = BuildMenuStrip();
         MainMenuStrip = menu;
-
         RebuildModuleMenu();
-
-        var heading = new Label
-        {
-            Text = Program.AppHeading,
-            Dock = DockStyle.Top,
-            Height = 42,
-            Font = new Font("Segoe UI", 13F, FontStyle.Bold),
-            ForeColor = Color.FromArgb(24, 52, 38),
-            BackColor = Color.FromArgb(240, 246, 242),
-            Padding = new Padding(12, 8, 12, 6),
-            TextAlign = ContentAlignment.MiddleLeft
-        };
 
         var root = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
             Padding = new Padding(14),
             ColumnCount = 1,
-            RowCount = 7
+            RowCount = 4
         };
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
-        // Row 0-1: Name
-        root.Controls.Add(new Label { Text = "Document Name:", AutoSize = true, Margin = new Padding(0, 0, 0, 4) }, 0, 0);
-        root.Controls.Add(nameBox, 0, 1);
+        // Minimal typographic heading (no icon)
+        var titleBlock = new Label
+        {
+            Text = Program.AppHeading,
+            AutoSize = true,
+            Font = new Font("Segoe UI", 12F, FontStyle.Bold),
+            ForeColor = Theme.Ink,
+            Margin = new Padding(2, 2, 0, 12)
+        };
+        root.Controls.Add(titleBlock, 0, 0);
 
-        // Row 2-3: Upload PDF
-        root.Controls.Add(new Label { Text = "Upload PDF:", AutoSize = true, Margin = new Padding(0, 8, 0, 4) }, 0, 2);
-        var uploadRow = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Margin = new Padding(0) };
-        uploadRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        uploadRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        uploadRow.Controls.Add(filePathBox, 0, 0);
-        uploadRow.Controls.Add(uploadBtn, 1, 0);
-        root.Controls.Add(uploadRow, 0, 3);
+        // Input Card
+        var inputCard = Program.CardPanel(new Padding(12));
+        inputCard.Margin = new Padding(0, 0, 0, 10);
+        inputCard.Height = 178;
 
-        // Row 4: Single Module Selector Button + Start + Cancel
-        var actionRow = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, Margin = new Padding(0, 8, 0, 4) };
-        actionRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        actionRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        actionRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        actionRow.Controls.Add(moduleSelectBtn, 0, 0);
-        actionRow.Controls.Add(startBtn, 1, 0);
-        actionRow.Controls.Add(cancelBtn, 2, 0);
-        root.Controls.Add(actionRow, 0, 4);
+        var formGrid = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 5
+        };
+        formGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        formGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
+        formGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        formGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
+        formGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
 
-        // Row 5: Green 3-minute progress bar + timer
-        var progressLayout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = new Padding(0, 4, 0, 6) };
-        progressLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
-        progressLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        progressLayout.Controls.Add(progressBar, 0, 0);
-        progressLayout.Controls.Add(timerLabel, 0, 1);
-        root.Controls.Add(progressLayout, 0, 5);
+        formGrid.Controls.Add(new Label { Text = "Name", ForeColor = Theme.SubInk, AutoSize = true, Margin = new Padding(0, 0, 0, 3) }, 0, 0);
+        formGrid.Controls.Add(nameBox, 0, 1);
 
-        // Row 6: Result card (big PDF icon on left, details on right, 25-digit hash below)
-        pdfIconBox.Image = CreatePdfIcon(100, 128);
-        var resultGrid = new TableLayoutPanel
+        formGrid.Controls.Add(new Label { Text = "PDF File", ForeColor = Theme.SubInk, AutoSize = true, Margin = new Padding(0, 8, 0, 3) }, 0, 2);
+        uploadBtn.Width = 98;
+        var fileRow = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Margin = new Padding(0) };
+        fileRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        fileRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 104));
+        fileRow.Controls.Add(filePathBox, 0, 0);
+        fileRow.Controls.Add(uploadBtn, 1, 0);
+        formGrid.Controls.Add(fileRow, 0, 3);
+
+        moduleSelectBtn.Dock = DockStyle.Fill;
+        moduleSelectBtn.TextAlign = ContentAlignment.MiddleLeft;
+        moduleSelectBtn.Padding = new Padding(8, 0, 8, 0);
+        startBtn.Width = 74;
+        cancelBtn.Width = 68;
+        cancelBtn.Enabled = false;
+
+        var ctrlRow = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, Margin = new Padding(0, 8, 0, 0) };
+        ctrlRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        ctrlRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 80));
+        ctrlRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 72));
+        ctrlRow.Controls.Add(moduleSelectBtn, 0, 0);
+        ctrlRow.Controls.Add(startBtn, 1, 0);
+        ctrlRow.Controls.Add(cancelBtn, 2, 0);
+        formGrid.Controls.Add(ctrlRow, 0, 4);
+
+        inputCard.Controls.Add(formGrid);
+        root.Controls.Add(inputCard, 0, 1);
+
+        // Slim green progress bar (no time shown)
+        var progRow = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Margin = new Padding(0, 2, 0, 8) };
+        progRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        progRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 42));
+        progressBar.Margin = new Padding(0, 3, 6, 0);
+        percentLabel.Margin = new Padding(0, 3, 0, 0);
+        progRow.Controls.Add(progressBar, 0, 0);
+        progRow.Controls.Add(percentLabel, 1, 0);
+        root.Controls.Add(progRow, 0, 2);
+
+        // Output Card (hidden until completed)
+        resultCard.Visible = false;
+        pdfIconBox.Image = CreateMonochromePdfIcon(86, 110);
+
+        var resGrid = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
             ColumnCount = 2,
             RowCount = 3
         };
-        resultGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 118));
-        resultGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        resultGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        resultGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        resultGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        resGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 100));
+        resGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        resGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        resGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        resGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
-        resultGrid.Controls.Add(pdfIconBox, 0, 0);
-        resultGrid.Controls.Add(detailsLabel, 1, 0);
+        resGrid.Controls.Add(pdfIconBox, 0, 0);
+        resGrid.Controls.Add(detailsLabel, 1, 0);
 
-        var hashLabel = new Label { Text = "25-Digit Hash:", AutoSize = true, Margin = new Padding(0, 8, 0, 4) };
-        resultGrid.Controls.Add(hashLabel, 0, 1);
-        resultGrid.SetColumnSpan(hashLabel, 2);
+        var hashTitle = new Label { Text = "25-Digit Hash", ForeColor = Theme.SubInk, AutoSize = true, Margin = new Padding(0, 8, 0, 4) };
+        resGrid.Controls.Add(hashTitle, 0, 1);
+        resGrid.SetColumnSpan(hashTitle, 2);
 
-        var hashBar = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, AutoSize = true };
-        hashBar.Controls.Add(hashBox, 0, 0);
-        var hashActions = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, Margin = new Padding(0, 6, 0, 0) };
-        hashActions.Controls.Add(copyHashBtn);
-        hashActions.Controls.Add(saveTaggedPdfBtn);
-        hashBar.Controls.Add(hashActions, 0, 1);
+        copyHashBtn.Width = 98;
+        savePdfBtn.Width = 90;
+        var hashSection = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, AutoSize = true };
+        hashSection.Controls.Add(hashBox, 0, 0);
+        var hashButtons = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, Margin = new Padding(0, 8, 0, 0) };
+        hashButtons.Controls.Add(copyHashBtn);
+        hashButtons.Controls.Add(savePdfBtn);
+        hashSection.Controls.Add(hashButtons, 0, 1);
 
-        resultGrid.Controls.Add(hashBar, 0, 2);
-        resultGrid.SetColumnSpan(hashBar, 2);
+        resGrid.Controls.Add(hashSection, 0, 2);
+        resGrid.SetColumnSpan(hashSection, 2);
 
-        resultPanel.Controls.Add(resultGrid);
-        root.Controls.Add(resultPanel, 0, 6);
+        resultCard.Controls.Add(resGrid);
+        root.Controls.Add(resultCard, 0, 3);
 
         statusStrip.Items.Add(statusLabel);
 
         Controls.Add(root);
-        Controls.Add(heading);
         Controls.Add(statusStrip);
         Controls.Add(menu);
 
@@ -435,46 +446,49 @@ internal sealed class MainForm : Form
         startBtn.Click += (_, _) => StartProcessing();
         cancelBtn.Click += (_, _) => CancelProcessing();
         copyHashBtn.Click += (_, _) => CopyHash();
-        saveTaggedPdfBtn.Click += (_, _) => SaveOutputPdf();
+        savePdfBtn.Click += (_, _) => SaveOutputPdf();
         processTimer.Tick += (_, _) => OnTimerTick();
         FormClosed += (_, _) => analyzerForm?.Close();
     }
 
     private MenuStrip BuildMenuStrip()
     {
-        var menu = new MenuStrip();
+        var menu = new MenuStrip
+        {
+            BackColor = Theme.Card,
+            ForeColor = Theme.Ink,
+            RenderMode = ToolStripRenderMode.System
+        };
 
         var fileMenu = new ToolStripMenuItem("File");
-        fileMenu.DropDownItems.Add(MenuItem("Upload PDF...", OpenPdf, SystemIcons.Application));
-        fileMenu.DropDownItems.Add(MenuItem("Save Output PDF...", SaveOutputPdf, SystemIcons.Information));
-        fileMenu.DropDownItems.Add(MenuItem("Export Summary (.txt)...", ExportSummary, SystemIcons.Information));
+        fileMenu.DropDownItems.Add(MenuItem("Upload PDF...", OpenPdf));
+        fileMenu.DropDownItems.Add(MenuItem("Save Output PDF...", SaveOutputPdf));
+        fileMenu.DropDownItems.Add(MenuItem("Export Summary (.txt)...", ExportSummary));
         fileMenu.DropDownItems.Add(new ToolStripSeparator());
-        fileMenu.DropDownItems.Add(MenuItem("Exit", Close, SystemIcons.Error));
+        fileMenu.DropDownItems.Add(MenuItem("Exit", Close));
 
         var editMenu = new ToolStripMenuItem("Edit");
-        editMenu.DropDownItems.Add(MenuItem("Copy 25-Digit Hash", CopyHash, SystemIcons.Information));
-        editMenu.DropDownItems.Add(MenuItem("Copy Details", CopyDetails, SystemIcons.Information));
-        editMenu.DropDownItems.Add(MenuItem("Add Custom + Code...", OpenCustomModuleDialog, SystemIcons.Shield));
+        editMenu.DropDownItems.Add(MenuItem("Copy 25-Digit Hash", CopyHash));
+        editMenu.DropDownItems.Add(MenuItem("Copy Details", CopyDetails));
+        editMenu.DropDownItems.Add(MenuItem("Custom + Code...", OpenCustomModuleDialog));
         editMenu.DropDownItems.Add(new ToolStripSeparator());
-        editMenu.DropDownItems.Add(MenuItem("Clear Form", ClearForm, SystemIcons.Warning));
+        editMenu.DropDownItems.Add(MenuItem("Clear", ClearForm));
 
-        var analyzeItem = MenuItem("Analyze", OpenAnalyzer, SystemIcons.Shield);
+        var analyzeItem = MenuItem("Analyze", OpenAnalyzer);
 
         var toolsMenu = new ToolStripMenuItem("Tools");
-        toolsMenu.DropDownItems.Add(MenuItem("Verify PDF Header", VerifyHeader, SystemIcons.Information));
-        toolsMenu.DropDownItems.Add(MenuItem("Recalculate Hash", RecalculateHash, SystemIcons.WinLogo));
+        toolsMenu.DropDownItems.Add(MenuItem("Verify PDF Header", VerifyHeader));
+        toolsMenu.DropDownItems.Add(MenuItem("Recalculate Hash", RecalculateHash));
 
-        var aboutItem = MenuItem("About", ShowAbout, SystemIcons.Information);
+        var aboutItem = MenuItem("About", ShowAbout);
 
         menu.Items.AddRange([fileMenu, editMenu, analyzeItem, toolsMenu, aboutItem]);
         return menu;
     }
 
-    private static ToolStripMenuItem MenuItem(string text, Action action, Icon? icon = null)
+    private static ToolStripMenuItem MenuItem(string text, Action action)
     {
         var item = new ToolStripMenuItem(text);
-        if (icon is not null)
-            item.Image = Program.SmallIcon(icon);
         item.Click += (_, _) => action();
         return item;
     }
@@ -485,24 +499,23 @@ internal sealed class MainForm : Form
         string[] builtIn = ["Hertex", "Quasar", "Nerdales", "Minicod", "Gv Tool"];
 
         foreach (string mod in builtIn)
-            moduleMenu.Items.Add(CreateModuleMenuItem(mod, SystemIcons.Application));
+            moduleMenu.Items.Add(CreateModuleMenuItem(mod));
 
         if (customModules.Count > 0)
         {
             moduleMenu.Items.Add(new ToolStripSeparator());
             foreach (string customName in customModules.Keys)
-                moduleMenu.Items.Add(CreateModuleMenuItem(customName, SystemIcons.Shield));
+                moduleMenu.Items.Add(CreateModuleMenuItem(customName));
         }
 
         moduleMenu.Items.Add(new ToolStripSeparator());
-        moduleMenu.Items.Add(MenuItem("Custom +", OpenCustomModuleDialog, SystemIcons.WinLogo));
+        moduleMenu.Items.Add(MenuItem("Custom +", OpenCustomModuleDialog));
     }
 
-    private ToolStripMenuItem CreateModuleMenuItem(string name, Icon icon)
+    private ToolStripMenuItem CreateModuleMenuItem(string name)
     {
         var item = new ToolStripMenuItem(name)
         {
-            Image = Program.SmallIcon(icon),
             Checked = string.Equals(selectedModule, name, StringComparison.OrdinalIgnoreCase)
         };
         item.Click += (_, _) => SelectModule(name);
@@ -512,9 +525,9 @@ internal sealed class MainForm : Form
     private void SelectModule(string name)
     {
         selectedModule = name;
-        moduleSelectBtn.Text = $"Module: {selectedModule}  ▼";
+        moduleSelectBtn.Text = $"{selectedModule}  ▾";
         RebuildModuleMenu();
-        statusLabel.Text = $"Selected module: {selectedModule}";
+        statusLabel.Text = $"Selected: {selectedModule}";
     }
 
     private void OpenCustomModuleDialog()
@@ -529,7 +542,7 @@ internal sealed class MainForm : Form
         if (selectedPdfBytes.Length > 0)
         {
             analyzerForm?.LoadPdfData(selectedPdfPath, BuildTaggedPdfBytes());
-            statusLabel.Text = $"Custom module '{dlg.ModuleName}' added to PDF.";
+            statusLabel.Text = $"Added '{dlg.ModuleName}' to PDF.";
         }
     }
 
@@ -558,7 +571,7 @@ internal sealed class MainForm : Form
     {
         using var dlg = new OpenFileDialog
         {
-            Title = "Select PDF Document",
+            Title = "Select PDF",
             Filter = "PDF files (*.pdf)|*.pdf|All files (*.*)|*.*"
         };
 
@@ -574,7 +587,7 @@ internal sealed class MainForm : Form
             if (string.IsNullOrWhiteSpace(nameBox.Text))
                 nameBox.Text = Path.GetFileNameWithoutExtension(selectedPdfPath);
 
-            statusLabel.Text = $"Loaded: {Path.GetFileName(selectedPdfPath)} ({selectedPdfBytes.Length:N0} bytes)";
+            statusLabel.Text = $"Loaded {Path.GetFileName(selectedPdfPath)}";
             analyzerForm?.LoadPdfData(selectedPdfPath, BuildTaggedPdfBytes());
         }
         catch (Exception ex)
@@ -587,7 +600,7 @@ internal sealed class MainForm : Form
     {
         if (string.IsNullOrWhiteSpace(nameBox.Text))
         {
-            MessageBox.Show(this, "Enter a document name first.", Program.AppHeading, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(this, "Enter a name first.", Program.AppHeading, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             nameBox.Focus();
             return;
         }
@@ -600,11 +613,11 @@ internal sealed class MainForm : Form
 
         elapsedSeconds = 0;
         progressBar.Value = 0;
-        timerLabel.Text = "00:00 / 03:00";
-        resultPanel.Visible = false;
+        percentLabel.Text = "0%";
+        resultCard.Visible = false;
 
         SetInputsEnabled(false);
-        statusLabel.Text = $"Processing with {selectedModule}...";
+        statusLabel.Text = $"Processing ({selectedModule})...";
         processTimer.Start();
     }
 
@@ -612,22 +625,22 @@ internal sealed class MainForm : Form
     {
         processTimer.Stop();
         SetInputsEnabled(true);
-        statusLabel.Text = "Process cancelled.";
+        statusLabel.Text = "Cancelled.";
     }
 
     private void OnTimerTick()
     {
         elapsedSeconds++;
         progressBar.Value = elapsedSeconds;
-        var span = TimeSpan.FromSeconds(elapsedSeconds);
-        timerLabel.Text = $"{span:mm\\:ss} / 03:00";
+        int pct = (int)Math.Round(elapsedSeconds * 100.0 / DurationSeconds);
+        percentLabel.Text = $"{pct}%";
 
         if (elapsedSeconds >= DurationSeconds)
         {
             processTimer.Stop();
             SetInputsEnabled(true);
             PopulateResult();
-            statusLabel.Text = $"Completed — {selectedModule} hash ready.";
+            statusLabel.Text = $"Completed — {selectedModule}";
         }
     }
 
@@ -652,22 +665,22 @@ internal sealed class MainForm : Form
 
         string headerText = ExtractPdfHeader(outputBytes);
         string customInfo = customModules.TryGetValue(selectedModule, out string? code)
-            ? $"Custom Code:   {code.Length} chars attached\n"
+            ? $"Code:     {code.Length} chars\n"
             : "";
 
         detailsLabel.Text =
-            $"Name:          {nameBox.Text.Trim()}\n" +
-            $"PDF File:      {Path.GetFileName(selectedPdfPath)}\n" +
-            $"Size:          {outputBytes.Length:N0} bytes\n" +
-            $"Header:        {headerText}\n" +
-            $"Module:        {selectedModule}\n" +
+            $"Name:     {nameBox.Text.Trim()}\n" +
+            $"File:     {Path.GetFileName(selectedPdfPath)}\n" +
+            $"Size:     {outputBytes.Length:N0} bytes\n" +
+            $"Header:   {headerText}\n" +
+            $"Module:   {selectedModule}\n" +
             customInfo +
-            $"Document ID:   {currentDocId}\n" +
-            $"Company:       {Program.CompanyName} ({Program.ToolVersion})\n" +
-            $"Timestamp:     {DateTime.Now:yyyy-MM-dd HH:mm:ss}";
+            $"ID:       {currentDocId}\n" +
+            $"Company:  {Program.CompanyName}\n" +
+            $"Version:  {Program.ToolVersion}";
 
         hashBox.Text = currentHash25;
-        resultPanel.Visible = true;
+        resultCard.Visible = true;
         analyzerForm?.LoadPdfData(selectedPdfPath, outputBytes);
     }
 
@@ -705,7 +718,7 @@ internal sealed class MainForm : Form
             return;
 
         File.WriteAllBytes(dlg.FileName, BuildTaggedPdfBytes());
-        statusLabel.Text = $"Saved PDF: {Path.GetFileName(dlg.FileName)}";
+        statusLabel.Text = $"Saved {Path.GetFileName(dlg.FileName)}";
     }
 
     private void CopyHash()
@@ -717,24 +730,24 @@ internal sealed class MainForm : Form
         }
 
         Clipboard.SetText(currentHash25);
-        statusLabel.Text = "25-digit hash copied to clipboard.";
+        statusLabel.Text = "Hash copied.";
     }
 
     private void CopyDetails()
     {
-        if (!resultPanel.Visible)
+        if (!resultCard.Visible)
         {
             MessageBox.Show(this, "No completed details to copy.", Program.AppHeading, MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
 
         Clipboard.SetText($"{detailsLabel.Text}\n25-Digit Hash: {currentHash25}");
-        statusLabel.Text = "Document details copied to clipboard.";
+        statusLabel.Text = "Details copied.";
     }
 
     private void ExportSummary()
     {
-        if (!resultPanel.Visible)
+        if (!resultCard.Visible)
         {
             MessageBox.Show(this, "Complete a run before exporting.", Program.AppHeading, MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
@@ -753,7 +766,7 @@ internal sealed class MainForm : Form
             dlg.FileName,
             $"{Program.AppHeading}\n{detailsLabel.Text}\n25-Digit Hash: {currentHash25}\n",
             Encoding.UTF8);
-        statusLabel.Text = $"Exported summary to {Path.GetFileName(dlg.FileName)}";
+        statusLabel.Text = $"Exported {Path.GetFileName(dlg.FileName)}";
     }
 
     private void ClearForm()
@@ -767,8 +780,8 @@ internal sealed class MainForm : Form
         currentHash25 = "";
         currentDocId = "";
         progressBar.Value = 0;
-        timerLabel.Text = "00:00 / 03:00";
-        resultPanel.Visible = false;
+        percentLabel.Text = "0%";
+        resultCard.Visible = false;
         statusLabel.Text = "Cleared.";
     }
 
@@ -784,7 +797,7 @@ internal sealed class MainForm : Form
         bool valid = hdr.StartsWith("%PDF-", StringComparison.Ordinal);
         MessageBox.Show(
             this,
-            valid ? $"Valid PDF signature detected: {hdr}" : $"Non-standard header detected: {hdr}",
+            valid ? $"Valid PDF signature: {hdr}" : $"Header detected: {hdr}",
             "PDF Header Check",
             MessageBoxButtons.OK,
             valid ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
@@ -822,56 +835,55 @@ internal sealed class MainForm : Form
             $"Company: {Program.CompanyName}\n" +
             $"Tool Version: {Program.ToolVersion}\n" +
             $"Build ID: {Program.BuildId}\n" +
-            $"Signature Hash: {Program.SignatureHash}\n" +
-            $"Runtime: .NET {Environment.Version}",
-            "About " + Program.AppHeading,
+            $"Signature Hash: {Program.SignatureHash}",
+            "About",
             MessageBoxButtons.OK,
             MessageBoxIcon.Information);
     }
 
-    private static Bitmap CreatePdfIcon(int width, int height)
+    private static Bitmap CreateMonochromePdfIcon(int width, int height)
     {
         var bmp = new Bitmap(width, height);
         using var g = Graphics.FromImage(bmp);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.Clear(Color.Transparent);
 
-        int fold = 24;
+        int fold = 18;
         Point[] page =
         [
-            new(6, 4),
-            new(width - fold - 6, 4),
-            new(width - 6, fold + 4),
-            new(width - 6, height - 6),
-            new(6, height - 6)
+            new(5, 4),
+            new(width - fold - 5, 4),
+            new(width - 5, fold + 4),
+            new(width - 5, height - 5),
+            new(5, height - 5)
         ];
 
-        using var pageBrush = new SolidBrush(Color.White);
-        using var borderPen = new Pen(Color.FromArgb(185, 45, 45), 3);
+        using var pageBrush = new SolidBrush(Theme.Card);
+        using var borderPen = new Pen(Theme.Ink, 2F);
         g.FillPolygon(pageBrush, page);
         g.DrawPolygon(borderPen, page);
 
         Point[] corner =
         [
-            new(width - fold - 6, 4),
-            new(width - fold - 6, fold + 4),
-            new(width - 6, fold + 4)
+            new(width - fold - 5, 4),
+            new(width - fold - 5, fold + 4),
+            new(width - 5, fold + 4)
         ];
-        using var foldBrush = new SolidBrush(Color.FromArgb(242, 224, 224));
+        using var foldBrush = new SolidBrush(Theme.Hover);
         g.FillPolygon(foldBrush, corner);
         g.DrawPolygon(borderPen, corner);
 
-        var banner = new Rectangle(10, height / 2 - 14, width - 20, 34);
-        using var redBrush = new SolidBrush(Color.FromArgb(204, 36, 36));
-        g.FillRectangle(redBrush, banner);
+        var banner = new Rectangle(9, height / 2 - 13, width - 18, 28);
+        using var badgeBrush = new SolidBrush(Theme.Ink);
+        g.FillRectangle(badgeBrush, banner);
 
-        using var font = new Font("Segoe UI", 16F, FontStyle.Bold);
+        using var font = new Font("Segoe UI", 13F, FontStyle.Bold);
         using var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
         g.DrawString("PDF", font, Brushes.White, banner, sf);
 
-        using var linePen = new Pen(Color.FromArgb(200, 200, 200), 2);
-        for (int y = banner.Bottom + 12; y < height - 14; y += 9)
-            g.DrawLine(linePen, 16, y, width - 20, y);
+        using var linePen = new Pen(Theme.Line, 2);
+        for (int y = banner.Bottom + 9; y < height - 12; y += 8)
+            g.DrawLine(linePen, 14, y, width - 16, y);
 
         return bmp;
     }
@@ -879,19 +891,19 @@ internal sealed class MainForm : Form
 
 internal sealed class AnalyzerForm : Form
 {
-    private readonly TextBox filterBox = new() { Width = 220, PlaceholderText = "Display filter (e.g. SHA256, 1F, B7, xref)..." };
-    private readonly ComboBox protoBox = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 105 };
-    private readonly Button captureBtn = new() { Text = "Pause", AutoSize = true };
-    private readonly Button clearBtn = new() { Text = "Clear", AutoSize = true };
-    private readonly Button copyHexBtn = new() { Text = "Copy Hex", AutoSize = true };
-    private readonly Button copyHashBtn = new() { Text = "Copy Hash", AutoSize = true };
-    private readonly Button exportBtn = new() { Text = "Export...", AutoSize = true };
+    private readonly TextBox filterBox = new() { Width = 220, BorderStyle = BorderStyle.FixedSingle, PlaceholderText = "Filter (SHA256, 1F, B7, xref)..." };
+    private readonly ComboBox protoBox = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 100 };
+    private readonly Button captureBtn = Program.FlatButton("Pause");
+    private readonly Button clearBtn = Program.FlatButton("Clear");
+    private readonly Button copyHexBtn = Program.FlatButton("Copy Hex");
+    private readonly Button copyHashBtn = Program.FlatButton("Copy Hash", dark: true);
+    private readonly Button exportBtn = Program.FlatButton("Export...");
 
     private readonly DataGridView packetGrid = new();
     private readonly TreeView detailTree = new();
     private readonly RichTextBox hexPane = new();
-    private readonly StatusStrip statusBar = new();
-    private readonly ToolStripStatusLabel statusLabel = new();
+    private readonly StatusStrip statusBar = new() { BackColor = Theme.Card, SizingGrip = false };
+    private readonly ToolStripStatusLabel statusLabel = new() { ForeColor = Theme.SubInk };
     private readonly System.Windows.Forms.Timer streamTimer = new() { Interval = 650 };
 
     private readonly List<FrameRecord> allFrames = [];
@@ -902,7 +914,6 @@ internal sealed class AnalyzerForm : Form
 
     private sealed record FrameRecord(
         int No,
-        string Time,
         string Source,
         string Destination,
         string Protocol,
@@ -914,45 +925,44 @@ internal sealed class AnalyzerForm : Form
         string Info,
         byte[] Payload);
 
-    private static readonly (string Protocol, string Token, Color RowColor)[] StreamStages =
+    private static readonly (string Protocol, string Token)[] StreamStages =
     [
-        ("PDF-OBJ", "%PDF-1.7 Header & Catalog", Color.FromArgb(232, 248, 232)),
-        ("SHA256",  "SHA-256 Digest Verification Block", Color.FromArgb(236, 234, 252)),
-        ("STREAM",  "/Filter /FlateDecode Stream Chunk", Color.FromArgb(230, 242, 255)),
-        ("XREF",    "xref Table Offset Alignment", Color.FromArgb(255, 249, 224)),
-        ("MD5",     "MD5 Frame Checksum Segment", Color.FromArgb(245, 240, 250)),
-        ("CRC32",   "CRC-32 Integrity Trailer %%EOF", Color.FromArgb(242, 242, 242))
+        ("PDF-OBJ", "%PDF-1.7 Header & Catalog"),
+        ("SHA256",  "SHA-256 Digest Verification Block"),
+        ("STREAM",  "/Filter /FlateDecode Stream Chunk"),
+        ("XREF",    "xref Table Offset Alignment"),
+        ("MD5",     "MD5 Frame Checksum Segment"),
+        ("CRC32",   "CRC-32 Integrity Trailer %%EOF")
     ];
 
     public AnalyzerForm(string? pdfPath, byte[] pdfBytes)
     {
-        Text = $"Analyze — {Program.AppHeading} Packet & Hash Inspector";
+        Text = $"Analyze — {Program.AppHeading}";
         Icon = Program.AppIcon;
-        Size = new Size(1120, 700);
-        MinimumSize = new Size(900, 540);
+        Size = new Size(1040, 660);
+        MinimumSize = new Size(860, 520);
         StartPosition = FormStartPosition.CenterParent;
         Font = new Font("Segoe UI", 9F);
+        BackColor = Theme.Canvas;
+        ForeColor = Theme.Ink;
 
         protoBox.Items.AddRange(["All", "PDF-OBJ", "SHA256", "STREAM", "XREF", "MD5", "CRC32"]);
         protoBox.SelectedIndex = 0;
 
-        captureBtn.Image = Program.SmallIcon(SystemIcons.Information);
-        captureBtn.TextImageRelation = TextImageRelation.ImageBeforeText;
-        clearBtn.Image = Program.SmallIcon(SystemIcons.Warning);
-        clearBtn.TextImageRelation = TextImageRelation.ImageBeforeText;
-        copyHashBtn.Image = Program.SmallIcon(SystemIcons.Shield);
-        copyHashBtn.TextImageRelation = TextImageRelation.ImageBeforeText;
-        exportBtn.Image = Program.SmallIcon(SystemIcons.Application);
-        exportBtn.TextImageRelation = TextImageRelation.ImageBeforeText;
+        captureBtn.Width = 74;
+        clearBtn.Width = 66;
+        copyHexBtn.Width = 84;
+        copyHashBtn.Width = 90;
+        exportBtn.Width = 78;
 
         var toolbar = new FlowLayoutPanel
         {
             Dock = DockStyle.Top,
-            Height = 40,
-            Padding = new Padding(6, 5, 6, 4),
-            BackColor = SystemColors.Control
+            Height = 44,
+            Padding = new Padding(8, 6, 8, 4),
+            BackColor = Theme.Card
         };
-        toolbar.Controls.Add(new Label { Text = "Filter:", AutoSize = true, Margin = new Padding(4, 6, 4, 0) });
+        toolbar.Controls.Add(new Label { Text = "Filter:", ForeColor = Theme.SubInk, AutoSize = true, Margin = new Padding(2, 7, 4, 0) });
         toolbar.Controls.Add(filterBox);
         toolbar.Controls.Add(protoBox);
         toolbar.Controls.Add(captureBtn);
@@ -968,11 +978,15 @@ internal sealed class AnalyzerForm : Form
         packetGrid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
         packetGrid.MultiSelect = false;
         packetGrid.RowHeadersVisible = false;
+        packetGrid.BorderStyle = BorderStyle.None;
+        packetGrid.GridColor = Theme.Line;
         packetGrid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
-        packetGrid.BackgroundColor = Color.White;
+        packetGrid.BackgroundColor = Theme.Card;
+        packetGrid.DefaultCellStyle.SelectionBackColor = Theme.Hover;
+        packetGrid.DefaultCellStyle.SelectionForeColor = Theme.Ink;
+        packetGrid.AlternatingRowsDefaultCellStyle.BackColor = Theme.Canvas;
         packetGrid.Font = new Font("Consolas", 8.8F);
         packetGrid.Columns.Add("no", "No.");
-        packetGrid.Columns.Add("time", "Time");
         packetGrid.Columns.Add("src", "Source");
         packetGrid.Columns.Add("dst", "Destination");
         packetGrid.Columns.Add("proto", "Protocol");
@@ -980,29 +994,33 @@ internal sealed class AnalyzerForm : Form
         packetGrid.Columns.Add("hash", "SHA-256 Prefix");
         packetGrid.Columns.Add("info", "PDF Code / Hash Info");
         packetGrid.Columns[0].FillWeight = 42;
-        packetGrid.Columns[1].FillWeight = 82;
-        packetGrid.Columns[2].FillWeight = 110;
-        packetGrid.Columns[3].FillWeight = 95;
-        packetGrid.Columns[4].FillWeight = 72;
-        packetGrid.Columns[5].FillWeight = 52;
-        packetGrid.Columns[6].FillWeight = 125;
-        packetGrid.Columns[7].FillWeight = 220;
+        packetGrid.Columns[1].FillWeight = 115;
+        packetGrid.Columns[2].FillWeight = 95;
+        packetGrid.Columns[3].FillWeight = 72;
+        packetGrid.Columns[4].FillWeight = 55;
+        packetGrid.Columns[5].FillWeight = 130;
+        packetGrid.Columns[6].FillWeight = 240;
 
         detailTree.Dock = DockStyle.Fill;
-        detailTree.Font = new Font("Consolas", 9.5F);
+        detailTree.BorderStyle = BorderStyle.None;
+        detailTree.BackColor = Theme.Card;
+        detailTree.ForeColor = Theme.Ink;
+        detailTree.Font = new Font("Consolas", 9.2F);
 
         hexPane.Dock = DockStyle.Fill;
         hexPane.ReadOnly = true;
         hexPane.WordWrap = false;
-        hexPane.Font = new Font("Consolas", 9.5F);
-        hexPane.BackColor = Color.FromArgb(245, 249, 255);
-        hexPane.ForeColor = Color.FromArgb(16, 36, 82);
+        hexPane.BorderStyle = BorderStyle.None;
+        hexPane.Font = new Font("Consolas", 9.2F);
+        hexPane.BackColor = Theme.Canvas;
+        hexPane.ForeColor = Theme.Ink;
 
         var bottomSplit = new SplitContainer
         {
             Dock = DockStyle.Fill,
             Orientation = Orientation.Horizontal,
-            SplitterDistance = 180
+            SplitterDistance = 175,
+            BackColor = Theme.Line
         };
         bottomSplit.Panel1.Controls.Add(detailTree);
         bottomSplit.Panel2.Controls.Add(hexPane);
@@ -1011,7 +1029,8 @@ internal sealed class AnalyzerForm : Form
         {
             Dock = DockStyle.Fill,
             Orientation = Orientation.Horizontal,
-            SplitterDistance = 265
+            SplitterDistance = 255,
+            BackColor = Theme.Line
         };
         mainSplit.Panel1.Controls.Add(packetGrid);
         mainSplit.Panel2.Controls.Add(bottomSplit);
@@ -1079,7 +1098,6 @@ internal sealed class AnalyzerForm : Form
 
         var frame = new FrameRecord(
             frameCounter,
-            DateTime.Now.ToString("HH:mm:ss.fff"),
             sourceName,
             $"PV-Node-{((frameCounter - 1) % 4) + 1}",
             stage.Protocol,
@@ -1096,7 +1114,7 @@ internal sealed class AnalyzerForm : Form
             allFrames.RemoveAt(0);
 
         if (MatchesFilter(frame))
-            AddGridRow(frame, stage.RowColor);
+            AddGridRow(frame);
 
         if (packetGrid.SelectedRows.Count == 0 && packetGrid.Rows.Count > 0)
             packetGrid.Rows[0].Selected = true;
@@ -1104,11 +1122,10 @@ internal sealed class AnalyzerForm : Form
         UpdateStatus();
     }
 
-    private void AddGridRow(FrameRecord frame, Color rowColor)
+    private void AddGridRow(FrameRecord frame)
     {
         int idx = packetGrid.Rows.Add(
             frame.No,
-            frame.Time,
             frame.Source,
             frame.Destination,
             frame.Protocol,
@@ -1117,7 +1134,6 @@ internal sealed class AnalyzerForm : Form
             frame.Info);
 
         packetGrid.Rows[idx].Tag = frame;
-        packetGrid.Rows[idx].DefaultCellStyle.BackColor = rowColor;
     }
 
     private bool MatchesFilter(FrameRecord frame)
@@ -1142,10 +1158,7 @@ internal sealed class AnalyzerForm : Form
     {
         packetGrid.Rows.Clear();
         foreach (var frame in allFrames.Where(MatchesFilter))
-        {
-            Color color = StreamStages.First(s => s.Protocol == frame.Protocol).RowColor;
-            AddGridRow(frame, color);
-        }
+            AddGridRow(frame);
         UpdateStatus();
     }
 
@@ -1162,18 +1175,18 @@ internal sealed class AnalyzerForm : Form
         detailTree.BeginUpdate();
         detailTree.Nodes.Clear();
 
-        var frameNode = detailTree.Nodes.Add($"Frame {frame.No}: {frame.Length} bytes on wire ({frame.Length * 8} bits) — {frame.Time}");
-        frameNode.Nodes.Add($"Source Document: {frame.Source}");
-        frameNode.Nodes.Add($"Destination Endpoint: {frame.Destination}");
-        frameNode.Nodes.Add($"Protocol Layer: {frame.Protocol}");
-        frameNode.Nodes.Add($"Company: {Program.CompanyName}  |  Tool Version: {Program.ToolVersion}");
+        var frameNode = detailTree.Nodes.Add($"Frame {frame.No}: {frame.Length} bytes ({frame.Length * 8} bits)");
+        frameNode.Nodes.Add($"Source: {frame.Source}");
+        frameNode.Nodes.Add($"Destination: {frame.Destination}");
+        frameNode.Nodes.Add($"Protocol: {frame.Protocol}");
+        frameNode.Nodes.Add($"Company: {Program.CompanyName} ({Program.ToolVersion})");
 
-        var pdfNode = detailTree.Nodes.Add($"PDF Protocol Dissection: {frame.Info}");
-        pdfNode.Nodes.Add($"Lead Signature Bytes: {frame.Payload[0]:X2} {frame.Payload[1]:X2} {frame.Payload[2]:X2}");
-        pdfNode.Nodes.Add($"Sequence Counter: 0x{frame.Payload[3]:X2}");
+        var pdfNode = detailTree.Nodes.Add($"PDF Protocol: {frame.Info}");
+        pdfNode.Nodes.Add($"Lead Signature: {frame.Payload[0]:X2} {frame.Payload[1]:X2} {frame.Payload[2]:X2}");
+        pdfNode.Nodes.Add($"Sequence Byte: 0x{frame.Payload[3]:X2}");
         pdfNode.Nodes.Add($"ASCII Preview: {ExtractAsciiPreview(frame.Payload, 28)}");
 
-        var hashNode = detailTree.Nodes.Add("Cryptographic Hash & Checksum Layer");
+        var hashNode = detailTree.Nodes.Add("Hash & Checksum Layer");
         hashNode.Nodes.Add($"SHA-256: {frame.Sha256}");
         hashNode.Nodes.Add($"SHA-1:   {frame.Sha1}");
         hashNode.Nodes.Add($"MD5:     {frame.Md5}");
@@ -1290,7 +1303,7 @@ internal sealed class AnalyzerForm : Form
             return;
 
         var lines = allFrames.Select(f =>
-            $"#{f.No},{f.Time},{f.Source},{f.Destination},{f.Protocol},{f.Length},{f.Sha256},{f.Md5},{f.Crc32},\"{f.Info}\"");
+            $"#{f.No},{f.Source},{f.Destination},{f.Protocol},{f.Length},{f.Sha256},{f.Md5},{f.Crc32},\"{f.Info}\"");
         File.WriteAllLines(dlg.FileName, lines, Encoding.UTF8);
         MessageBox.Show(this, "Capture exported.", "Export", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
