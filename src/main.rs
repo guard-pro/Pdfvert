@@ -1787,7 +1787,7 @@ fn export_analyzer_capture(frames: &[PacketFrame]) {
     }
 }
 
-fn main() -> eframe::Result<()> {
+fn main() {
     let dark_mode = is_windows_dark_mode();
     let options = eframe::NativeOptions {
         viewport: ViewportBuilder::default()
@@ -1800,9 +1800,14 @@ fn main() -> eframe::Result<()> {
         ..Default::default()
     };
 
-    eframe::run_native(
+    if let Err(err) = eframe::run_native(
         APP_HEADING,
         options,
         Box::new(move |cc| Ok(Box::new(PdfVertApp::new(cc, dark_mode)))),
-    )
+    ) {
+        rfd::MessageDialog::new()
+            .set_title("PDF Vert Startup Error")
+            .set_description(format!("Failed to start PDF Vert:\n{}", err))
+            .show();
+    }
 }
