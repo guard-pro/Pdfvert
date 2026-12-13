@@ -176,6 +176,20 @@ internal static class Program
         return panel;
     }
 
+    public static void ShowAboutDialog(IWin32Window owner)
+    {
+        MessageBox.Show(
+            owner,
+            $"{AppHeading}\n\n" +
+            $"Company: {CompanyName}\n" +
+            $"Tool Version: {ToolVersion}\n" +
+            $"Build ID: {BuildId}\n" +
+            $"Signature Hash: {SignatureHash}",
+            "About",
+            MessageBoxButtons.OK,
+            MessageBoxIcon.Information);
+    }
+
     [STAThread]
     private static void Main()
     {
@@ -264,11 +278,11 @@ internal sealed class SlimGreenProgress : Control
     }
 }
 
-internal sealed class UnicodePdfPenView : Control
+internal sealed class UnicodePdfView : Control
 {
-    public string Caption { get; set; } = "Upload a PDF, then open Action > Start";
+    public string Caption { get; set; } = "Upload a PDF to begin";
 
-    public UnicodePdfPenView()
+    public UnicodePdfView()
     {
         DoubleBuffered = true;
         Dock = DockStyle.Fill;
@@ -283,20 +297,18 @@ internal sealed class UnicodePdfPenView : Control
         int cx = Width / 2;
         int cy = Height / 2 - 14;
 
-        using var docFont = new Font("Segoe UI Emoji", 84F, FontStyle.Regular, GraphicsUnit.Pixel);
-        using var penFont = new Font("Segoe UI Emoji", 44F, FontStyle.Regular, GraphicsUnit.Pixel);
+        using var docFont = new Font("Segoe UI Emoji", 92F, FontStyle.Regular, GraphicsUnit.Pixel);
         using var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
 
-        // Pure Unicode: Document (U+1F4C4) + Writing Hand / Pen (U+270D)
-        e.Graphics.DrawString("\U0001F4C4", docFont, Brushes.Black, new RectangleF(cx - 70, cy - 68, 140, 120), sf);
-        e.Graphics.DrawString("\u270D", penFont, Brushes.Black, new RectangleF(cx + 8, cy - 8, 70, 70), sf);
+        // Pure Unicode PDF document icon (U+1F4C4), big and centered
+        e.Graphics.DrawString("\U0001F4C4", docFont, Brushes.Black, new RectangleF(cx - 75, cy - 72, 150, 130), sf);
 
         using var subBrush = new SolidBrush(Theme.SubInk);
         e.Graphics.DrawString(
             Caption,
             Theme.LabelBoldFont,
             subBrush,
-            new RectangleF(12, cy + 72, Width - 24, 30),
+            new RectangleF(12, cy + 70, Width - 24, 30),
             sf);
     }
 }
@@ -450,6 +462,8 @@ internal sealed class MainForm : Form
     private readonly TextBox hashBox;
     private readonly Button uploadBtn = Program.OutlineButton("Upload PDF", 104);
     private readonly ChevronOutlineButton moduleSelectBtn = new("Hertex");
+    private readonly Button startBtn = Program.OutlineButton("Start", 80);
+    private readonly Button cancelBtn = Program.OutlineButton("Cancel", 80);
 
     private readonly ContextMenuStrip moduleMenu = new() { ShowImageMargin = false };
     private readonly Dictionary<string, string> customModules = new(StringComparer.OrdinalIgnoreCase);
@@ -460,7 +474,7 @@ internal sealed class MainForm : Form
     private readonly Label percentLabel = new() { Text = "0%", Font = Theme.LabelBoldFont, ForeColor = Theme.SubInk, AutoSize = true };
 
     private readonly Panel centerCard = Program.CardPanel(new Padding(14));
-    private readonly UnicodePdfPenView idleView = new();
+    private readonly UnicodePdfView idleView = new();
     private readonly TableLayoutPanel completedView = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Visible = false };
     private readonly Label detailsLabel = new() { AutoSize = false, Dock = DockStyle.Fill, Font = new Font("Segoe UI", 8.8F), ForeColor = Theme.Ink };
 
@@ -470,15 +484,8 @@ internal sealed class MainForm : Form
     private readonly StatusStrip statusStrip = new() { BackColor = Theme.MenuBar, SizingGrip = false };
     private readonly ToolStripStatusLabel statusLabel = new() { Text = "Ready", ForeColor = Theme.SubInk };
 
-    private ToolStripMenuItem actionStartItem = null!;
-    private ToolStripMenuItem actionPauseItem = null!;
-    private ToolStripMenuItem actionResumeItem = null!;
-    private ToolStripMenuItem actionCancelItem = null!;
-
     private readonly System.Windows.Forms.Timer processTimer = new() { Interval = 1000 };
     private int elapsedSeconds;
-    private bool isRunning;
-    private bool isPaused;
     private string? selectedPdfPath;
     private byte[] selectedPdfBytes = [];
     private string currentHash25 = "";
@@ -510,7 +517,6 @@ internal sealed class MainForm : Form
         var menu = BuildMenuStrip();
         MainMenuStrip = menu;
         RebuildModuleMenu();
-        UpdateActionMenuState();
 
         var root = new TableLayoutPanel
         {
@@ -537,7 +543,7 @@ internal sealed class MainForm : Form
         // Input Card
         var inputCard = Program.CardPanel(new Padding(12));
         inputCard.Margin = new Padding(0, 0, 0, 10);
-        inputCard.Height = 196;
+        inputCard.Height = 198;
 
         var formGrid = new TableLayoutPanel
         {
@@ -550,7 +556,7 @@ internal sealed class MainForm : Form
         formGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         formGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
         formGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        formGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+        formGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
 
         var nameLbl = Program.BoldHeading("Name");
         nameLbl.Margin = new Padding(0, 0, 0, 4);
@@ -574,7 +580,18 @@ internal sealed class MainForm : Form
         formGrid.Controls.Add(modLbl, 0, 4);
 
         moduleSelectBtn.Dock = DockStyle.Fill;
-        formGrid.Controls.Add(moduleSelectBtn, 0, 5);
+        startBtn.Dock = DockStyle.Fill;
+        cancelBtn.Dock = DockStyle.Fill;
+        cancelBtn.Enabled = false;
+
+        var ctrlRow = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, Margin = new Padding(0) };
+        ctrlRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        ctrlRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 84));
+        ctrlRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 84));
+        ctrlRow.Controls.Add(moduleSelectBtn, 0, 0);
+        ctrlRow.Controls.Add(startBtn, 1, 0);
+        ctrlRow.Controls.Add(cancelBtn, 2, 0);
+        formGrid.Controls.Add(ctrlRow, 0, 5);
 
         inputCard.Controls.Add(formGrid);
         root.Controls.Add(inputCard, 0, 1);
@@ -590,7 +607,7 @@ internal sealed class MainForm : Form
         progressRow.Controls.Add(percentLabel, 1, 0);
         root.Controls.Add(progressRow, 0, 2);
 
-        // Center Card: Unicode PDF+Pen before completion, Completed Badge + Details + Hash after
+        // Center Card: Big Unicode PDF before completion, Completed Badge + Details + Hash after
         completedView.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
         completedView.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         completedView.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -633,6 +650,8 @@ internal sealed class MainForm : Form
 
         uploadBtn.Click += (_, _) => OpenPdf();
         moduleSelectBtn.Click += (_, _) => moduleMenu.Show(moduleSelectBtn, new Point(0, moduleSelectBtn.Height));
+        startBtn.Click += (_, _) => StartProcessing();
+        cancelBtn.Click += (_, _) => CancelProcessing();
         copyHashBtn.Click += (_, _) => CopyHash();
         savePdfBtn.Click += (_, _) => SaveOutputPdf();
         processTimer.Tick += (_, _) => OnTimerTick();
@@ -676,42 +695,25 @@ internal sealed class MainForm : Form
         fileMenu.DropDownItems.Add(MenuItem("Upload PDF", OpenPdf));
         fileMenu.DropDownItems.Add(MenuItem("Save Output PDF", SaveOutputPdf));
         fileMenu.DropDownItems.Add(MenuItem("Export Summary", ExportSummary));
-        fileMenu.DropDownItems.Add(MenuItem("Copy 25-Digit Hash", CopyHash));
         fileMenu.DropDownItems.Add(new ToolStripSeparator());
-        fileMenu.DropDownItems.Add(MenuItem("Clear", ClearForm));
         fileMenu.DropDownItems.Add(MenuItem("Exit", Close));
 
-        var settingsMenu = new ToolStripMenuItem("Settings");
-        settingsMenu.DropDownItems.Add(MenuItem("Custom + Module", OpenCustomModuleDialog));
-        settingsMenu.DropDownItems.Add(MenuItem("Verify PDF Header", VerifyHeader));
-        settingsMenu.DropDownItems.Add(MenuItem("Recalculate Hash", RecalculateHash));
-        var topMostItem = new ToolStripMenuItem("Always on Top") { CheckOnClick = true };
-        topMostItem.CheckedChanged += (_, _) => TopMost = topMostItem.Checked;
-        settingsMenu.DropDownItems.Add(topMostItem);
+        var editMenu = new ToolStripMenuItem("Edit");
+        editMenu.DropDownItems.Add(MenuItem("Copy 25-Digit Hash", CopyHash));
+        editMenu.DropDownItems.Add(MenuItem("Copy Details", CopyDetails));
+        editMenu.DropDownItems.Add(MenuItem("Custom + Module", OpenCustomModuleDialog));
+        editMenu.DropDownItems.Add(new ToolStripSeparator());
+        editMenu.DropDownItems.Add(MenuItem("Clear", ClearForm));
 
-        var actionMenu = new ToolStripMenuItem("Action");
-        actionStartItem = MenuItem("Start", StartProcessing);
-        actionPauseItem = MenuItem("Pause", PauseProcessing);
-        actionResumeItem = MenuItem("Resume", ResumeProcessing);
-        actionCancelItem = MenuItem("Cancel", CancelProcessing);
-        actionMenu.DropDownItems.AddRange(
-        [
-            actionStartItem,
-            actionPauseItem,
-            actionResumeItem,
-            actionCancelItem,
-            new ToolStripSeparator(),
-            MenuItem("Analyze", OpenAnalyzer)
-        ]);
+        var analyzeItem = MenuItem("Analyze", OpenAnalyzer);
 
-        var aboutItem = MenuItem("About", ShowAbout);
+        var toolsMenu = new ToolStripMenuItem("Tools");
+        toolsMenu.DropDownItems.Add(MenuItem("Verify PDF Header", VerifyHeader));
+        toolsMenu.DropDownItems.Add(MenuItem("Recalculate Hash", RecalculateHash));
 
-        var windowMenu = new ToolStripMenuItem("Window");
-        windowMenu.DropDownItems.Add(MenuItem("Open Analyzer", OpenAnalyzer));
-        windowMenu.DropDownItems.Add(MenuItem("Center Window", CenterToScreen));
-        windowMenu.DropDownItems.Add(MenuItem("Minimize", () => WindowState = FormWindowState.Minimized));
+        var aboutItem = MenuItem("About", () => Program.ShowAboutDialog(this));
 
-        menu.Items.AddRange([fileMenu, settingsMenu, actionMenu, aboutItem, windowMenu]);
+        menu.Items.AddRange([fileMenu, editMenu, analyzeItem, toolsMenu, aboutItem]);
         return menu;
     }
 
@@ -720,14 +722,6 @@ internal sealed class MainForm : Form
         var item = new ToolStripMenuItem(text);
         item.Click += (_, _) => action();
         return item;
-    }
-
-    private void UpdateActionMenuState()
-    {
-        actionStartItem.Enabled = !isRunning && !isPaused;
-        actionPauseItem.Enabled = isRunning && !isPaused;
-        actionResumeItem.Enabled = isPaused;
-        actionCancelItem.Enabled = isRunning || isPaused;
     }
 
     private void RebuildModuleMenu()
@@ -829,7 +823,7 @@ internal sealed class MainForm : Form
             progressRow.Visible = true;
             completedView.Visible = false;
             idleView.Visible = true;
-            idleView.Caption = $"Ready — Open Action > Start ({selectedModule})";
+            idleView.Caption = $"Loaded: {Path.GetFileName(selectedPdfPath)}";
             idleView.Invalidate();
 
             statusLabel.Text = $"Loaded {Path.GetFileName(selectedPdfPath)}";
@@ -857,8 +851,6 @@ internal sealed class MainForm : Form
         }
 
         elapsedSeconds = 0;
-        isRunning = true;
-        isPaused = false;
         progressBar.Value = 0;
         percentLabel.Text = "0%";
         progressRow.Visible = true;
@@ -868,29 +860,6 @@ internal sealed class MainForm : Form
         idleView.Invalidate();
 
         SetInputsEnabled(false);
-        UpdateActionMenuState();
-        statusLabel.Text = $"Processing ({selectedModule})...";
-        processTimer.Start();
-    }
-
-    private void PauseProcessing()
-    {
-        if (!isRunning || isPaused) return;
-        processTimer.Stop();
-        isPaused = true;
-        idleView.Caption = "Paused — Open Action > Resume";
-        idleView.Invalidate();
-        UpdateActionMenuState();
-        statusLabel.Text = "Paused.";
-    }
-
-    private void ResumeProcessing()
-    {
-        if (!isPaused) return;
-        isPaused = false;
-        idleView.Caption = $"Processing ({selectedModule})...";
-        idleView.Invalidate();
-        UpdateActionMenuState();
         statusLabel.Text = $"Processing ({selectedModule})...";
         processTimer.Start();
     }
@@ -898,13 +867,10 @@ internal sealed class MainForm : Form
     private void CancelProcessing()
     {
         processTimer.Stop();
-        isRunning = false;
-        isPaused = false;
         progressBar.Value = 0;
         percentLabel.Text = "0%";
         SetInputsEnabled(true);
-        UpdateActionMenuState();
-        idleView.Caption = "Cancelled — Open Action > Start";
+        idleView.Caption = "Cancelled";
         idleView.Invalidate();
         statusLabel.Text = "Cancelled.";
     }
@@ -919,10 +885,7 @@ internal sealed class MainForm : Form
         if (elapsedSeconds >= DurationSeconds)
         {
             processTimer.Stop();
-            isRunning = false;
-            isPaused = false;
             SetInputsEnabled(true);
-            UpdateActionMenuState();
             PopulateResult();
             statusLabel.Text = $"Completed — {selectedModule}";
         }
@@ -933,6 +896,8 @@ internal sealed class MainForm : Form
         nameBox.Enabled = enabled;
         uploadBtn.Enabled = enabled;
         moduleSelectBtn.Enabled = enabled;
+        startBtn.Enabled = enabled;
+        cancelBtn.Enabled = !enabled;
     }
 
     private void PopulateResult()
@@ -972,7 +937,6 @@ internal sealed class MainForm : Form
         const string lower = "abcdefghijkmnopqrstuvwxyz";
         const string mixed = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz0123456789";
 
-        // 4-4-4-4-5 = 25 characters with '-', uppercase, lowercase, and digits
         char[] raw = new char[21];
         for (int i = 0; i < raw.Length; i++)
         {
@@ -1037,6 +1001,18 @@ internal sealed class MainForm : Form
         statusLabel.Text = "Hash copied.";
     }
 
+    private void CopyDetails()
+    {
+        if (!completedView.Visible)
+        {
+            MessageBox.Show(this, "No completed details to copy.", Program.AppHeading, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        Clipboard.SetText($"{detailsLabel.Text}\n25-Digit Hash: {currentHash25}");
+        statusLabel.Text = "Details copied.";
+    }
+
     private void ExportSummary()
     {
         if (!completedView.Visible)
@@ -1064,10 +1040,7 @@ internal sealed class MainForm : Form
     private void ClearForm()
     {
         processTimer.Stop();
-        isRunning = false;
-        isPaused = false;
         SetInputsEnabled(true);
-        UpdateActionMenuState();
         nameBox.Clear();
         filePathBox.Clear();
         selectedPdfPath = null;
@@ -1079,7 +1052,7 @@ internal sealed class MainForm : Form
         progressRow.Visible = false;
         completedView.Visible = false;
         idleView.Visible = true;
-        idleView.Caption = "Upload a PDF, then open Action > Start";
+        idleView.Caption = "Upload a PDF to begin";
         idleView.Invalidate();
         statusLabel.Text = "Cleared.";
     }
@@ -1125,20 +1098,6 @@ internal sealed class MainForm : Form
         analyzerForm = new AnalyzerForm(selectedPdfPath, BuildTaggedPdfBytes());
         analyzerForm.Show(this);
     }
-
-    private void ShowAbout()
-    {
-        MessageBox.Show(
-            this,
-            $"{Program.AppHeading}\n\n" +
-            $"Company: {Program.CompanyName}\n" +
-            $"Tool Version: {Program.ToolVersion}\n" +
-            $"Build ID: {Program.BuildId}\n" +
-            $"Signature Hash: {Program.SignatureHash}",
-            "About",
-            MessageBoxButtons.OK,
-            MessageBoxIcon.Information);
-    }
 }
 
 internal sealed class AnalyzerForm : Form
@@ -1147,15 +1106,13 @@ internal sealed class AnalyzerForm : Form
     private readonly ComboBox protoBox = new()
     {
         DropDownStyle = ComboBoxStyle.DropDownList,
-        Width = 104,
+        Width = 110,
         Font = Theme.LabelBoldFont
     };
 
-    private readonly Button captureBtn = Program.OutlineButton("Pause", 88);
-    private readonly Button clearBtn = Program.OutlineButton("Clear", 88);
-    private readonly Button copyHexBtn = Program.OutlineButton("Copy Hex", 88);
-    private readonly Button copyHashBtn = Program.OutlineButton("Copy Hash", 88);
-    private readonly Button exportBtn = Program.OutlineButton("Export", 88);
+    private ToolStripMenuItem actionPauseItem = null!;
+    private ToolStripMenuItem actionResumeItem = null!;
+    private bool autoScrollEnabled = true;
 
     private readonly DataGridView packetGrid = new();
     private readonly TreeView detailTree = new();
@@ -1197,16 +1154,19 @@ internal sealed class AnalyzerForm : Form
     {
         Text = $"Analyze — {Program.AppHeading}";
         Icon = Program.CreateAdaptiveLinuxIcon();
-        Size = new Size(1060, 660);
-        MinimumSize = new Size(920, 520);
+        Size = new Size(1040, 660);
+        MinimumSize = new Size(860, 520);
         StartPosition = FormStartPosition.CenterParent;
         Font = new Font("Segoe UI", 9F);
         BackColor = Theme.Canvas;
         ForeColor = Theme.Ink;
 
+        var menu = BuildAnalyzerMenuStrip();
+        MainMenuStrip = menu;
+
         var (searchEntry, fb) = Program.CleanEntry(placeholder: "Search SHA256, 1F, B7, xref...");
         searchEntry.Dock = DockStyle.None;
-        searchEntry.Width = 230;
+        searchEntry.Width = 280;
         searchEntry.Height = 30;
         filterBox = fb;
 
@@ -1216,9 +1176,9 @@ internal sealed class AnalyzerForm : Form
         var toolbar = new FlowLayoutPanel
         {
             Dock = DockStyle.Top,
-            Height = 44,
-            Padding = new Padding(10, 7, 10, 5),
-            BackColor = Theme.MenuBar,
+            Height = 42,
+            Padding = new Padding(10, 6, 10, 4),
+            BackColor = Theme.Card,
             WrapContents = false
         };
         toolbar.Paint += (_, e) =>
@@ -1229,15 +1189,9 @@ internal sealed class AnalyzerForm : Form
 
         var filterLbl = Program.BoldHeading("Search");
         filterLbl.Margin = new Padding(0, 6, 8, 0);
-        searchEntry.Margin = new Padding(0, 0, 8, 0);
-        protoBox.Margin = new Padding(0, 3, 10, 0);
-        captureBtn.Margin = new Padding(0, 0, 6, 0);
-        clearBtn.Margin = new Padding(0, 0, 6, 0);
-        copyHexBtn.Margin = new Padding(0, 0, 6, 0);
-        copyHashBtn.Margin = new Padding(0, 0, 6, 0);
-        exportBtn.Margin = new Padding(0);
-
-        toolbar.Controls.AddRange([filterLbl, searchEntry, protoBox, captureBtn, clearBtn, copyHexBtn, copyHashBtn, exportBtn]);
+        searchEntry.Margin = new Padding(0, 0, 10, 0);
+        protoBox.Margin = new Padding(0, 3, 0, 0);
+        toolbar.Controls.AddRange([filterLbl, searchEntry, protoBox]);
 
         packetGrid.Dock = DockStyle.Fill;
         packetGrid.ReadOnly = true;
@@ -1310,19 +1264,15 @@ internal sealed class AnalyzerForm : Form
         statusBar.Items.Add(statusLabel);
 
         Controls.Add(mainSplit);
-        Controls.Add(statusBar);
         Controls.Add(toolbar);
+        Controls.Add(statusBar);
+        Controls.Add(menu);
 
         LoadPdfData(pdfPath, pdfBytes);
 
         filterBox.TextChanged += (_, _) => RebuildGrid();
         protoBox.SelectedIndexChanged += (_, _) => RebuildGrid();
         packetGrid.SelectionChanged += (_, _) => ShowSelectedFrame();
-        captureBtn.Click += (_, _) => ToggleStream();
-        clearBtn.Click += (_, _) => ClearFrames();
-        copyHexBtn.Click += (_, _) => CopySelectedHex();
-        copyHashBtn.Click += (_, _) => CopySelectedHash();
-        exportBtn.Click += (_, _) => ExportCapture();
         streamTimer.Tick += (_, _) => AppendNextFrame();
         FormClosed += (_, _) =>
         {
@@ -1334,6 +1284,75 @@ internal sealed class AnalyzerForm : Form
             AppendNextFrame();
 
         streamTimer.Start();
+        UpdateAnalyzerActionMenu();
+    }
+
+    private MenuStrip BuildAnalyzerMenuStrip()
+    {
+        var menu = new MenuStrip
+        {
+            BackColor = Theme.MenuBar,
+            ForeColor = Theme.Ink,
+            Font = Theme.LabelBoldFont,
+            RenderMode = ToolStripRenderMode.System
+        };
+        menu.Paint += (_, e) =>
+        {
+            using var pen = new Pen(Theme.Line);
+            e.Graphics.DrawLine(pen, 0, menu.Height - 1, menu.Width, menu.Height - 1);
+        };
+
+        var fileMenu = new ToolStripMenuItem("File");
+        fileMenu.DropDownItems.Add(MenuItem("Export Capture", ExportCapture));
+        fileMenu.DropDownItems.Add(new ToolStripSeparator());
+        fileMenu.DropDownItems.Add(MenuItem("Close", Close));
+
+        var settingsMenu = new ToolStripMenuItem("Settings");
+        var scrollItem = new ToolStripMenuItem("Auto-Scroll") { CheckOnClick = true, Checked = true };
+        scrollItem.CheckedChanged += (_, _) => autoScrollEnabled = scrollItem.Checked;
+        var topItem = new ToolStripMenuItem("Always on Top") { CheckOnClick = true };
+        topItem.CheckedChanged += (_, _) => TopMost = topItem.Checked;
+        settingsMenu.DropDownItems.AddRange([scrollItem, topItem]);
+
+        var actionMenu = new ToolStripMenuItem("Action");
+        actionPauseItem = MenuItem("Pause", PauseStream);
+        actionResumeItem = MenuItem("Resume", ResumeStream);
+        actionMenu.DropDownItems.AddRange(
+        [
+            actionPauseItem,
+            actionResumeItem,
+            MenuItem("Clear", ClearFrames),
+            new ToolStripSeparator(),
+            MenuItem("Copy Hex", CopySelectedHex),
+            MenuItem("Copy Hash", CopySelectedHash),
+            MenuItem("Export", ExportCapture)
+        ]);
+
+        var aboutItem = MenuItem("About", () => Program.ShowAboutDialog(this));
+
+        var windowMenu = new ToolStripMenuItem("Window");
+        windowMenu.DropDownItems.Add(MenuItem("Center Window", CenterToScreen));
+        windowMenu.DropDownItems.Add(MenuItem("Minimize", () => WindowState = FormWindowState.Minimized));
+        windowMenu.DropDownItems.Add(MenuItem("Maximize / Restore", () =>
+            WindowState = WindowState == FormWindowState.Maximized
+                ? FormWindowState.Normal
+                : FormWindowState.Maximized));
+
+        menu.Items.AddRange([fileMenu, settingsMenu, actionMenu, aboutItem, windowMenu]);
+        return menu;
+    }
+
+    private static ToolStripMenuItem MenuItem(string text, Action action)
+    {
+        var item = new ToolStripMenuItem(text);
+        item.Click += (_, _) => action();
+        return item;
+    }
+
+    private void UpdateAnalyzerActionMenu()
+    {
+        actionPauseItem.Enabled = streamTimer.Enabled;
+        actionResumeItem.Enabled = !streamTimer.Enabled;
     }
 
     public void LoadPdfData(string? pdfPath, byte[] pdfBytes)
@@ -1386,7 +1405,11 @@ internal sealed class AnalyzerForm : Form
             allFrames.RemoveAt(0);
 
         if (MatchesFilter(frame))
+        {
             AddGridRow(frame, stage.LightColor);
+            if (autoScrollEnabled && packetGrid.Rows.Count > 0)
+                packetGrid.FirstDisplayedScrollingRowIndex = packetGrid.Rows.Count - 1;
+        }
 
         if (packetGrid.SelectedRows.Count == 0 && packetGrid.Rows.Count > 0)
             packetGrid.Rows[0].Selected = true;
@@ -1518,18 +1541,17 @@ internal sealed class AnalyzerForm : Form
         return sb.ToString();
     }
 
-    private void ToggleStream()
+    private void PauseStream()
     {
-        if (streamTimer.Enabled)
-        {
-            streamTimer.Stop();
-            captureBtn.Text = "Resume";
-        }
-        else
-        {
-            streamTimer.Start();
-            captureBtn.Text = "Pause";
-        }
+        streamTimer.Stop();
+        UpdateAnalyzerActionMenu();
+        UpdateStatus();
+    }
+
+    private void ResumeStream()
+    {
+        streamTimer.Start();
+        UpdateAnalyzerActionMenu();
         UpdateStatus();
     }
 
