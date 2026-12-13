@@ -281,6 +281,8 @@ internal sealed class SlimGreenProgress : Control
 internal sealed class UnicodePdfView : Control
 {
     public string Caption { get; set; } = "Upload a PDF to begin";
+    public float GlyphSize { get; set; } = 92F;
+    public bool ShowCaption { get; set; } = true;
 
     public UnicodePdfView()
     {
@@ -295,21 +297,28 @@ internal sealed class UnicodePdfView : Control
         e.Graphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
 
         int cx = Width / 2;
-        int cy = Height / 2 - 14;
+        int cy = ShowCaption ? Height / 2 - 14 : Height / 2;
 
-        using var docFont = new Font("Segoe UI Emoji", 92F, FontStyle.Regular, GraphicsUnit.Pixel);
+        using var docFont = new Font("Segoe UI Emoji", GlyphSize, FontStyle.Regular, GraphicsUnit.Pixel);
         using var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
 
-        // Pure Unicode PDF document icon (U+1F4C4), big and centered
-        e.Graphics.DrawString("\U0001F4C4", docFont, Brushes.Black, new RectangleF(cx - 75, cy - 72, 150, 130), sf);
-
-        using var subBrush = new SolidBrush(Theme.SubInk);
         e.Graphics.DrawString(
-            Caption,
-            Theme.LabelBoldFont,
-            subBrush,
-            new RectangleF(12, cy + 70, Width - 24, 30),
+            "\U0001F4C4",
+            docFont,
+            Brushes.Black,
+            new RectangleF(0, ShowCaption ? cy - GlyphSize * 0.78F : 0, Width, ShowCaption ? GlyphSize * 1.4F : Height),
             sf);
+
+        if (ShowCaption)
+        {
+            using var subBrush = new SolidBrush(Theme.SubInk);
+            e.Graphics.DrawString(
+                Caption,
+                Theme.LabelBoldFont,
+                subBrush,
+                new RectangleF(12, cy + GlyphSize * 0.72F, Width - 24, 28),
+                sf);
+        }
     }
 }
 
@@ -318,9 +327,9 @@ internal sealed class CompletedBadge : Control
     public CompletedBadge()
     {
         DoubleBuffered = true;
-        Height = 44;
-        Dock = DockStyle.Top;
-        BackColor = Theme.Card;
+        Height = 36;
+        Dock = DockStyle.Fill;
+        BackColor = Theme.Canvas;
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -328,14 +337,14 @@ internal sealed class CompletedBadge : Control
         base.OnPaint(e);
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
 
-        int d = 30;
+        int d = 26;
         int x = 2;
         int y = (Height - d) / 2;
 
         using var circleBrush = new SolidBrush(Theme.Green);
         e.Graphics.FillEllipse(circleBrush, x, y, d, d);
 
-        using var tickPen = new Pen(Color.White, 2.8F)
+        using var tickPen = new Pen(Color.White, 2.5F)
         {
             StartCap = LineCap.Round,
             EndCap = LineCap.Round,
@@ -343,14 +352,14 @@ internal sealed class CompletedBadge : Control
         };
         e.Graphics.DrawLines(tickPen,
         [
-            new PointF(x + 8F, y + 15.5F),
-            new PointF(x + 13.5F, y + 21F),
-            new PointF(x + 22.5F, y + 10.5F)
+            new PointF(x + 6.5F, y + 13.5F),
+            new PointF(x + 11.5F, y + 18.5F),
+            new PointF(x + 19.5F, y + 8.5F)
         ]);
 
-        using var textFont = new Font("Segoe UI", 12F, FontStyle.Bold);
+        using var textFont = new Font("Segoe UI", 11F, FontStyle.Bold);
         using var textBrush = new SolidBrush(Theme.Ink);
-        e.Graphics.DrawString("Completed", textFont, textBrush, x + d + 10, y + 4);
+        e.Graphics.DrawString("Completed", textFont, textBrush, x + d + 8, y + 3);
     }
 }
 
@@ -469,13 +478,15 @@ internal sealed class MainForm : Form
     private readonly Dictionary<string, string> customModules = new(StringComparer.OrdinalIgnoreCase);
     private string selectedModule = "Hertex";
 
+    private readonly Panel statusSlot = new() { Dock = DockStyle.Fill, Height = 36, Visible = false, Margin = new Padding(0, 0, 0, 8) };
     private readonly TableLayoutPanel progressRow = new() { Dock = DockStyle.Fill, ColumnCount = 2, Visible = false };
     private readonly SlimGreenProgress progressBar = new() { Dock = DockStyle.Fill, Maximum = DurationSeconds };
     private readonly Label percentLabel = new() { Text = "0%", Font = Theme.LabelBoldFont, ForeColor = Theme.SubInk, AutoSize = true };
+    private readonly CompletedBadge completedBadge = new() { Visible = false };
 
     private readonly Panel centerCard = Program.CardPanel(new Padding(14));
     private readonly UnicodePdfView idleView = new();
-    private readonly TableLayoutPanel completedView = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Visible = false };
+    private readonly TableLayoutPanel completedView = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Visible = false };
     private readonly Label detailsLabel = new() { AutoSize = false, Dock = DockStyle.Fill, Font = new Font("Segoe UI", 8.8F), ForeColor = Theme.Ink };
 
     private readonly Button copyHashBtn = Program.OutlineButton("Copy Hash", 104);
@@ -496,7 +507,7 @@ internal sealed class MainForm : Form
     {
         Text = Program.AppHeading;
         Icon = Program.CreateAdaptiveLinuxIcon();
-        Size = new Size(440, 660);
+        Size = new Size(440, 675);
         MinimumSize = Size;
         MaximumSize = Size;
         FormBorderStyle = FormBorderStyle.FixedSingle;
@@ -596,31 +607,44 @@ internal sealed class MainForm : Form
         inputCard.Controls.Add(formGrid);
         root.Controls.Add(inputCard, 0, 1);
 
-        // Progress Bar (hidden until PDF is uploaded)
-        progressRow.Height = 26;
-        progressRow.Margin = new Padding(0, 0, 0, 8);
+        // Status Slot: hidden before upload -> Progress Bar while running -> Green Tick + "Completed" when done
         progressRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         progressRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 42));
-        progressBar.Margin = new Padding(0, 5, 6, 0);
-        percentLabel.Margin = new Padding(0, 3, 0, 0);
+        progressBar.Margin = new Padding(0, 10, 6, 0);
+        percentLabel.Margin = new Padding(0, 8, 0, 0);
         progressRow.Controls.Add(progressBar, 0, 0);
         progressRow.Controls.Add(percentLabel, 1, 0);
-        root.Controls.Add(progressRow, 0, 2);
 
-        // Center Card: Big Unicode PDF before completion, Completed Badge + Details + Hash after
-        completedView.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
+        statusSlot.Controls.Add(completedBadge);
+        statusSlot.Controls.Add(progressRow);
+        root.Controls.Add(statusSlot, 0, 2);
+
+        // Center Card: Big Unicode PDF before completion; PDF icon on left + details on right + Hash after
         completedView.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         completedView.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         completedView.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
         completedView.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
-        completedView.Controls.Add(new CompletedBadge(), 0, 0);
-        completedView.Controls.Add(detailsLabel, 0, 1);
+        var infoRow = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 2,
+            RowCount = 1,
+            Margin = new Padding(0)
+        };
+        infoRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 102));
+        infoRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+
+        var resultPdfIcon = new UnicodePdfView { GlyphSize = 72F, ShowCaption = false };
+        infoRow.Controls.Add(resultPdfIcon, 0, 0);
+        infoRow.Controls.Add(detailsLabel, 1, 0);
+
+        completedView.Controls.Add(infoRow, 0, 0);
 
         var hashTitle = Program.BoldHeading("25-Digit Hash");
-        hashTitle.Margin = new Padding(0, 6, 0, 4);
-        completedView.Controls.Add(hashTitle, 0, 2);
-        completedView.Controls.Add(hashEntry, 0, 3);
+        hashTitle.Margin = new Padding(0, 8, 0, 4);
+        completedView.Controls.Add(hashTitle, 0, 1);
+        completedView.Controls.Add(hashEntry, 0, 2);
 
         var footerStack = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, AutoSize = true };
         var hashWarning = new Label
@@ -636,7 +660,7 @@ internal sealed class MainForm : Form
         hashButtons.Controls.Add(savePdfBtn);
         footerStack.Controls.Add(hashWarning, 0, 0);
         footerStack.Controls.Add(hashButtons, 0, 1);
-        completedView.Controls.Add(footerStack, 0, 4);
+        completedView.Controls.Add(footerStack, 0, 3);
 
         centerCard.Controls.Add(completedView);
         centerCard.Controls.Add(idleView);
@@ -820,7 +844,9 @@ internal sealed class MainForm : Form
 
             progressBar.Value = 0;
             percentLabel.Text = "0%";
+            completedBadge.Visible = false;
             progressRow.Visible = true;
+            statusSlot.Visible = true;
             completedView.Visible = false;
             idleView.Visible = true;
             idleView.Caption = $"Loaded: {Path.GetFileName(selectedPdfPath)}";
@@ -853,7 +879,9 @@ internal sealed class MainForm : Form
         elapsedSeconds = 0;
         progressBar.Value = 0;
         percentLabel.Text = "0%";
+        completedBadge.Visible = false;
         progressRow.Visible = true;
+        statusSlot.Visible = true;
         completedView.Visible = false;
         idleView.Visible = true;
         idleView.Caption = $"Processing ({selectedModule})...";
@@ -869,6 +897,8 @@ internal sealed class MainForm : Form
         processTimer.Stop();
         progressBar.Value = 0;
         percentLabel.Text = "0%";
+        completedBadge.Visible = false;
+        progressRow.Visible = true;
         SetInputsEnabled(true);
         idleView.Caption = "Cancelled";
         idleView.Invalidate();
@@ -923,9 +953,16 @@ internal sealed class MainForm : Form
             $"Module:   {selectedModule}\n" +
             customInfo +
             $"ID:       {currentDocId}\n" +
-            $"Company:  {Program.CompanyName}  |  Version: {Program.ToolVersion}";
+            $"Company:  {Program.CompanyName}\n" +
+            $"Version:  {Program.ToolVersion}";
 
         hashBox.Text = currentHash25;
+
+        // Hide progress bar and show green tick + "Completed" in its exact place
+        progressRow.Visible = false;
+        completedBadge.Visible = true;
+        statusSlot.Visible = true;
+
         idleView.Visible = false;
         completedView.Visible = true;
         analyzerForm?.LoadPdfData(selectedPdfPath, outputBytes);
@@ -1050,6 +1087,8 @@ internal sealed class MainForm : Form
         progressBar.Value = 0;
         percentLabel.Text = "0%";
         progressRow.Visible = false;
+        completedBadge.Visible = false;
+        statusSlot.Visible = false;
         completedView.Visible = false;
         idleView.Visible = true;
         idleView.Caption = "Upload a PDF to begin";
@@ -1330,15 +1369,7 @@ internal sealed class AnalyzerForm : Form
 
         var aboutItem = MenuItem("About", () => Program.ShowAboutDialog(this));
 
-        var windowMenu = new ToolStripMenuItem("Window");
-        windowMenu.DropDownItems.Add(MenuItem("Center Window", CenterToScreen));
-        windowMenu.DropDownItems.Add(MenuItem("Minimize", () => WindowState = FormWindowState.Minimized));
-        windowMenu.DropDownItems.Add(MenuItem("Maximize / Restore", () =>
-            WindowState = WindowState == FormWindowState.Maximized
-                ? FormWindowState.Normal
-                : FormWindowState.Maximized));
-
-        menu.Items.AddRange([fileMenu, settingsMenu, actionMenu, aboutItem, windowMenu]);
+        menu.Items.AddRange([fileMenu, settingsMenu, actionMenu, aboutItem]);
         return menu;
     }
 
